@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOXEL // Estudio de Modelado 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Lienzo 3D a pantalla completa -->
+  <div id="canvas-container">
+    <canvas id="viewport"></canvas>
+  </div>
+
+  <!-- Barra Superior Flotante -->
+  <header id="panel-top" class="floating-panel top-bar" aria-label="Barra de herramientas principal">
+    <div class="brand-group">
+      <div class="brand-badge" title="VOXEL Studio">
+        <span class="brand-cube"></span>
+        <span class="brand-title">VOXEL</span>
+      </div>
+
+      <!-- Selector de Proyectos -->
+      <button id="btn-projects" class="btn btn-ghost btn-sm btn-projects-trigger" title="Abrir gestor de proyectos 3D" aria-haspopup="true" aria-expanded="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Proyectos</span>
+        <span id="projects-count-badge" class="projects-count-pill">3</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <!-- Nombre del Proyecto Activo + Estado + Botón Guardar -->
+      <div class="active-project-bar">
+        <input
+          type="text"
+          id="project-name"
+          class="project-name-input"
+          value="Pabellón Minimalista"
+          aria-label="Nombre del proyecto activo"
+          title="Nombre del proyecto activo (edita para renombrar)"
+          spellcheck="false"
+        />
+        <span id="project-dirty-badge" class="project-status-badge is-saved" title="Todos los cambios están guardados en este proyecto">
+          <span class="status-dot"></span>
+          <span id="project-status-text">Guardado</span>
+        </span>
+        <button id="btn-save-project" class="btn btn-sm btn-save-project" title="Guardar cambios en el proyecto activo (Ctrl+S)" disabled>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+            <polyline points="7 3 7 8 15 8"></polyline>
+          </svg>
+          <span>Guardar</span>
+        </button>
+
+        <!-- Sincronización y Respaldo Inteligente en GitHub -->
+        <div id="cloud-sync-group" class="cloud-sync-group">
+          <button id="btn-cloud-sync" class="btn btn-sm btn-cloud-sync" title="Sincronizar proyectos con GitHub (Clic: Sincronizar / Desbloquear)">
+            <span class="sync-icon-wrap">
+              <svg class="sync-icon-cloud" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+              </svg>
+              <span id="cloud-sync-dot" class="sync-status-dot status-locked"></span>
+            </span>
+            <span id="cloud-sync-label" class="cloud-sync-label">GitHub</span>
+          </button>
+          <button id="btn-cloud-sync-settings" class="btn btn-icon btn-sm btn-sync-settings" title="Ajustes de respaldo y sincronización en GitHub">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <!-- Historial -->
+    <div class="control-group" role="group" aria-label="Historial">
+      <button id="btn-undo" class="btn btn-icon" title="Deshacer (Ctrl+Z)" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 7v6h6"></path>
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+        </svg>
+      </button>
+      <button id="btn-redo" class="btn btn-icon" title="Rehacer (Ctrl+Y)" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 7v6h-6"></path>
+          <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <!-- Simetría en Ejes -->
+    <div class="control-group" role="group" aria-label="Simetría por ejes">
+      <span class="group-label">SIM</span>
+      <button class="btn btn-chip" data-symmetry="x" title="Simetría en eje X (Espejo lateral)">X</button>
+      <button class="btn btn-chip" data-symmetry="y" title="Simetría en eje Y (Espejo vertical)">Y</button>
+      <button class="btn btn-chip" data-symmetry="z" title="Simetría en eje Z (Espejo frontal)">Z</button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <!-- Conmutador Edición / Render / Jugar -->
+    <div class="segmented-control" role="group" aria-label="Modo de visualización">
+      <button id="mode-model" class="segment-btn active" data-mode="model" title="Modo Modelado (Tab)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+          <line x1="12" y1="22.08" x2="12" y2="12"></line>
+        </svg>
+        <span>Modelar</span>
+      </button>
+      <button id="mode-render" class="segment-btn" data-mode="render" title="Modo Estudio y Render (Tab)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <span>Estudio</span>
+      </button>
+      <button id="btn-play-mode" class="segment-btn btn-play-mode" title="Entrar y jugar en el mundo 3D (Tecla G — WASD + Ratón)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        </svg>
+        <span>Jugar</span>
+      </button>
+    </div>
+
+    <!-- Cámara -->
+    <div class="control-group" role="group" aria-label="Cámara">
+      <button id="btn-camera-mode" class="btn btn-chip" title="Alternar entre Cámara Órbita y Cámara Libre (Tecla K)">
+        <span class="group-label">CAM:</span>
+        <strong id="cam-mode-label">ÓRBITA</strong>
+      </button>
+      <button id="btn-free-look-style" class="btn btn-chip" title="Personalizar giro en Cámara Libre: Pivote en Cursor vs Juego 3D / FPS (Tecla J)">
+        <span class="group-label">GIRO:</span>
+        <strong id="free-look-style-label">PIVOTE</strong>
+      </button>
+      <button id="btn-camera-proj" class="btn btn-chip" title="Alternar Cámara Perspectiva / Ortográfica (P)">PERSP</button>
+      <button class="btn btn-chip cam-preset" data-cam="iso" title="Vista Isométrica">ISO</button>
+      <button class="btn btn-chip cam-preset" data-cam="front" title="Vista Frontal">FRENTE</button>
+      <button class="btn btn-chip cam-preset" data-cam="top" title="Vista Superior">PLANTA</button>
+      <button id="btn-center-view" class="btn btn-icon" title="Centrar cámara en el modelo (C)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <!-- Importación / Exportación de Archivo y Captura PNG -->
+    <div class="control-group" role="group" aria-label="Archivo y exportación">
+      <input type="file" id="file-import-json" accept=".vs1,.txt,.json,application/json" class="hidden" />
+      <button id="btn-import-json" class="btn btn-ghost btn-sm" title="Importar un archivo .VS1, .TXT o .JSON del equipo a tu biblioteca de proyectos">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        <span>Importar</span>
+      </button>
+      <button id="btn-export-vs1" class="btn btn-ghost btn-sm" title="Descargar copia ultra-compacta en formato .VS1 (Recomendado para compartir e IA)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+        <span>Exportar VS1</span>
+      </button>
+      <button id="btn-export-json" class="btn btn-ghost btn-sm" title="Descargar copia del proyecto actual en archivo .JSON (Ctrl+Shift+S)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>JSON</span>
+      </button>
+      <button id="btn-export-rbxmx" class="btn btn-ghost btn-sm" title="Descargar modelo nativo para Roblox Studio (.rbxmx) con físicas y partes editables">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="4" y="4" width="16" height="16" rx="2" transform="rotate(15 12 12)"></rect>
+          <rect x="9.5" y="9.5" width="5" height="5" rx="1" transform="rotate(15 12 12)"></rect>
+        </svg>
+        <span>Roblox (.rbxmx)</span>
+      </button>
+      <button id="btn-screenshot" class="btn btn-accent btn-sm" title="Capturar imagen PNG de alta resolución">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span>PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Panel Flotante Desacoplado de Gestión de Proyectos 3D -->
+  <div id="projects-menu" class="dropdown-menu projects-dropdown hidden" role="dialog" aria-label="Gestor de proyectos 3D">
+    <div class="projects-menu-header">
+      <div class="projects-menu-title-wrap">
+        <span class="projects-menu-title">MIS PROYECTOS</span>
+        <span id="projects-menu-subtitle" class="projects-menu-subtitle">3 guardados</span>
+      </div>
+      <button id="btn-new-blank-project" class="btn btn-accent btn-xs" title="Crear un nuevo proyecto con lienzo en blanco">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Nuevo Proyecto</span>
+      </button>
+    </div>
+
+    <!-- Lista Dinámica de Proyectos del Usuario -->
+    <div id="projects-list" class="projects-list" role="listbox" aria-label="Lista de proyectos"></div>
+
+    <div class="dropdown-divider"></div>
+
+    <!-- Sección para Crear Proyecto desde Plantilla o Vaciar Lienzo -->
+    <div class="projects-templates-section">
+      <div class="projects-section-heading">
+        <span>CREAR NUEVO DESDE PLANTILLA</span>
+      </div>
+      <div class="template-chips-grid">
+        <button class="template-chip-btn" data-template="pavilion" title="Crear un nuevo proyecto basado en el Pabellón Minimalista">
+          <span class="template-dot" style="background:#6EC1E4"></span>
+          <span>Pabellón</span>
+        </button>
+        <button class="template-chip-btn" data-template="monolith" title="Crear un nuevo proyecto basado en el Santuario Isométrico">
+          <span class="template-dot" style="background:#CB4B16"></span>
+          <span>Santuario</span>
+        </button>
+        <button class="template-chip-btn" data-template="bot" title="Crear un nuevo proyecto basado en el Autómata de Estudio">
+          <span class="template-dot" style="background:#F2C14E"></span>
+          <span>Autómata</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="dropdown-divider"></div>
+
+    <!-- Sección de Copia de Seguridad Completa / Migración Offline -->
+    <div class="projects-backup-section">
+      <div class="projects-section-heading">
+        <span>COPIA DE SEGURIDAD (MIGRACIÓN / OFFLINE)</span>
+      </div>
+      <div class="projects-backup-buttons">
+        <button id="btn-export-full-workspace" class="btn btn-ghost btn-xs btn-workspace-action" title="Exportar todos tus proyectos y ajustes en un archivo .json completo para migrar a Vercel o hacer backup">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Exportar Todo (.json)</span>
+        </button>
+        <button id="btn-import-full-workspace" class="btn btn-ghost btn-xs btn-workspace-action" title="Restaurar o combinar todos tus proyectos desde un archivo de copia de seguridad">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Restaurar Todo</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="dropdown-divider"></div>
+
+    <div class="projects-menu-footer">
+      <input type="file" id="file-import-workspace" accept=".json,application/json" class="hidden" />
+      <button id="btn-clear-active-canvas" class="btn btn-xs btn-danger-ghost" title="Vaciar todos los bloques del proyecto actual">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+        <span>Vaciar lienzo actual</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Dock Izquierdo: Herramientas de Modelado y Selección -->
+  <aside id="panel-left" class="floating-panel tool-dock" aria-label="Herramientas de modelado">
+    <div class="dock-section-label">CONSTRUIR</div>
+
+    <button class="tool-btn active" data-tool="attach" title="Vóxel Individual / Trazo (B) — Clic o arrastrar para colocar bloques">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+        <line x1="12" y1="8" x2="12" y2="16"></line>
+        <line x1="8" y1="12" x2="16" y2="12"></line>
+      </svg>
+      <span class="tool-name">Vóxel</span>
+      <kbd class="tool-key">B</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="line" title="Línea 3D (L) — Arrastrar de punto inicial a punto final">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="5" y1="19" x2="19" y2="5"></line>
+        <circle cx="5" cy="19" r="2.5"></circle>
+        <circle cx="19" cy="5" r="2.5"></circle>
+      </svg>
+      <span class="tool-name">Línea</span>
+      <kbd class="tool-key">L</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="box" title="Caja 3D (U) — Suelos, Techos o Paredes Verticales (Shift en suelo = Pared, Rueda = Grosor, U = Ciclar planos)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+        <path d="M3 9h18"></path>
+        <path d="M9 21V9"></path>
+      </svg>
+      <span class="tool-name">Caja</span>
+      <kbd class="tool-key">U</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="sphere" title="Esfera Volumétrica (O) — Arrastrar desde el centro para definir el radio">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="9"></circle>
+        <ellipse cx="12" cy="12" rx="9" ry="3.8"></ellipse>
+        <ellipse cx="12" cy="12" rx="3.8" ry="9"></ellipse>
+      </svg>
+      <span class="tool-name">Esfera</span>
+      <kbd class="tool-key">O</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="face" title="Extrusión de Cara Contigua (F) — Arrastrar sobre una cara plana para extruir o recortar capas">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 3v12"></path>
+        <path d="m8 7 4-4 4 4"></path>
+        <polygon points="4 17 12 21 20 17 12 13 4 17"></polygon>
+      </svg>
+      <span class="tool-name">Cara</span>
+      <kbd class="tool-key">F</kbd>
+    </button>
+
+    <div class="dock-divider"></div>
+    <div class="dock-section-label">EDITAR</div>
+
+    <button class="tool-btn" data-tool="paint" title="Pintar Vóxel (V) — Clic o arrastrar para aplicar color y material">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"></path>
+        <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"></path>
+      </svg>
+      <span class="tool-name">Pintar</span>
+      <kbd class="tool-key">V</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="fill" title="Bote de Pintura 3D (Q) — Rellena todos los bloques contiguos del mismo color">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"></path>
+        <path d="m5 2 5 5"></path>
+        <path d="M2 13h15"></path>
+        <path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"></path>
+      </svg>
+      <span class="tool-name">Cubeta</span>
+      <kbd class="tool-key">Q</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="erase" title="Borrador (E) — Clic o arrastrar para eliminar vóxeles">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path>
+        <path d="M22 21H7"></path>
+        <path d="m5 11 9 9"></path>
+      </svg>
+      <span class="tool-name">Borrar</span>
+      <kbd class="tool-key">E</kbd>
+    </button>
+
+    <button class="tool-btn" data-tool="pick" title="Gotero (I o Alt+Clic) — Extraer color y material del vóxel apuntado">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="m2 22 1-1h3l9-9"></path>
+        <path d="M3 21v-3l9-9"></path>
+        <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"></path>
+      </svg>
+      <span class="tool-name">Gotero</span>
+      <kbd class="tool-key">I</kbd>
+    </button>
+
+    <div class="dock-divider"></div>
+    <div class="dock-section-label">ESPACIO</div>
+
+    <button class="tool-btn" data-tool="select" title="Selección Espacial 3D (S) — Arrastra para seleccionar volumen, o haz doble clic sobre una pieza">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M5 3a2 2 0 0 0-2 2"></path>
+        <path d="M19 3a2 2 0 0 1 2 2"></path>
+        <path d="M21 19a2 2 0 0 1-2 2"></path>
+        <path d="M5 21a2 2 0 0 1-2-2"></path>
+        <path d="M9 3h1"></path>
+        <path d="M9 21h1"></path>
+        <path d="M14 3h1"></path>
+        <path d="M14 21h1"></path>
+        <path d="M3 9v1"></path>
+        <path d="M21 9v1"></path>
+        <path d="M3 14v1"></path>
+        <path d="M21 14v1"></path>
+      </svg>
+      <span class="tool-name">Selección</span>
+      <kbd class="tool-key">S</kbd>
+    </button>
+
+    <!-- Modo Forma para Caja/Esfera (Aditivo vs Borrado) -->
+    <div class="dock-subpanel" id="shape-op-panel" title="Modo de operación para herramientas volumétricas">
+      <div class="dock-section-label">ACCIÓN</div>
+      <div class="op-toggle-group">
+        <button class="op-btn active" data-op="add" title="Añadir bloques">+</button>
+        <button class="op-btn" data-op="sub" title="Restar/Vaciar bloques">-</button>
+        <button class="op-btn" data-op="paint" title="Pintar bloques existentes">P</button>
+      </div>
+    </div>
+
+    <!-- Modo de Plano para Caja (U) -->
+    <div class="dock-subpanel" id="box-plane-panel" title="Orientación del plano de construcción para la Caja 3D (U)">
+      <div class="dock-section-label">PLANO CAJA</div>
+      <div class="plane-toggle-group" role="radiogroup" aria-label="Plano de la caja">
+        <button class="plane-btn active" data-plane="auto" title="Automático según cara apuntada (Suelo/Techo en horizontales, Pared en verticales). Shift en suelo = Pared">Auto</button>
+        <button class="plane-btn" data-plane="horizontal" title="Plano Horizontal: Suelo o Techo a la altura de inicio (X-Z)">Suelo / Techo</button>
+        <button class="plane-btn" data-plane="wall" title="Pared Vertical: Dibuja hacia arriba y a lo ancho frente a la cámara">Pared</button>
+      </div>
+    </div>
+
+    <div class="dock-divider"></div>
+    <div class="dock-section-label">ASISTENTE</div>
+
+    <button class="tool-btn" data-tool="ai" id="btn-tool-ai" title="Agente de Diseño IA (A) — Asistente generativo por lenguaje natural">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"></path>
+      </svg>
+      <span class="tool-name">IA</span>
+      <kbd class="tool-key">A</kbd>
+    </button>
+  </aside>
+
+  <!-- Panel Flotante Contextual de Selección Espacial 3D -->
+  <section id="selection-toolbar" class="floating-panel selection-panel hidden" aria-label="Transformación de selección 3D">
+    <div class="selection-header">
+      <span class="selection-title">
+        <span class="selection-dot"></span>
+        SELECCIÓN 3D (<span id="sel-count">0</span>)
+      </span>
+      <div class="selection-quick-actions">
+        <button id="btn-sel-all" class="btn btn-xs" title="Seleccionar todos los vóxeles (Ctrl+A)">Todo</button>
+        <button id="btn-sel-color" class="btn btn-xs" title="Seleccionar todos los vóxeles del color actual">Mismo Color</button>
+        <button id="btn-sel-clear" class="btn btn-xs" title="Deseleccionar (Esc)">Salir</button>
+      </div>
+    </div>
+
+    <div class="selection-body">
+      <!-- Traslación por ejes -->
+      <div class="transform-group">
+        <span class="transform-label">MOVER</span>
+        <div class="axis-buttons">
+          <button class="btn btn-axis axis-x" data-move="-1,0,0" title="Mover -X (Flecha Izquierda)">-X</button>
+          <button class="btn btn-axis axis-x" data-move="1,0,0" title="Mover +X (Flecha Derecha)">+X</button>
+          <button class="btn btn-axis axis-y" data-move="0,1,0" title="Subir +Y (RePág / E)">+Y</button>
+          <button class="btn btn-axis axis-y" data-move="0,-1,0" title="Bajar -Y (AvPág / Q)">-Y</button>
+          <button class="btn btn-axis axis-z" data-move="0,0,-1" title="Mover -Z (Flecha Arriba)">-Z</button>
+          <button class="btn btn-axis axis-z" data-move="0,0,1" title="Mover +Z (Flecha Abajo)">+Z</button>
+        </div>
+      </div>
+
+      <div class="selection-divider"></div>
+
+      <!-- Rotación 90 grados -->
+      <div class="transform-group">
+        <span class="transform-label">ROTAR 90°</span>
+        <div class="axis-buttons">
+          <button class="btn btn-axis" data-rotate="x" title="Rotar 90° en eje X">Rot X</button>
+          <button class="btn btn-axis" data-rotate="y" title="Rotar 90° en eje Y (Tecla R)">Rot Y</button>
+          <button class="btn btn-axis" data-rotate="z" title="Rotar 90° en eje Z">Rot Z</button>
+        </div>
+      </div>
+
+      <div class="selection-divider"></div>
+
+      <!-- Operaciones de estructura -->
+      <div class="transform-group">
+        <span class="transform-label">ESTRUCTURA</span>
+        <div class="axis-buttons">
+          <button id="btn-sel-clone" class="btn btn-axis btn-accent-outline" title="Clonar selección in-situ y mover (Ctrl+D)">Clonar</button>
+          <button id="btn-sel-copy" class="btn btn-axis" title="Copiar selección al portapapeles (Ctrl+C)">Copiar</button>
+          <button id="btn-sel-paste" class="btn btn-axis" title="Pegar desde el portapapeles (Ctrl+V)">Pegar</button>
+          <button id="btn-sel-apply-mat" class="btn btn-axis" title="Aplicar color y material activos a toda la selección">Pintar Sel</button>
+          <button id="btn-sel-delete" class="btn btn-axis btn-danger-outline" title="Eliminar vóxeles seleccionados (Supr / Backspace)">Borrar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel Derecho Flotante: Paleta, Materiales Físicos e Iluminación -->
+  <aside id="panel-right" class="floating-panel inspector-panel" aria-label="Forma, Anclaje, Paleta y Materiales">
+    <!-- Vista Estándar del Inspector de Bloques -->
+    <div id="inspector-standard-view" class="inspector-view">
+      <!-- Sección Forma & Anclaje -->
+      <section class="inspector-section" id="section-piece-shape">
+      <div class="section-header">
+        <h2 class="section-title">FORMA &amp; ANCLAJE</h2>
+        <span id="active-shape-badge" class="mono-badge">CUBO</span>
+      </div>
+
+      <!-- Selector de Categoría de Forma -->
+      <div class="shape-category-tabs" role="tablist" aria-label="Categorías de forma">
+        <button class="shape-cat-tab active" data-cat="basic" role="tab" aria-selected="true" title="Formas geométricas elementales">Básicas</button>
+        <button class="shape-cat-tab" data-cat="smooth" role="tab" aria-selected="false" title="Piezas para alisar bordes y biseles">Alisar Bordes</button>
+        <button class="shape-cat-tab" data-cat="poly" role="tab" aria-selected="false" title="Prismas poligonales y estructuras">Polígonos</button>
+      </div>
+
+      <!-- Grupos de Formas según Categoría -->
+      <div class="shape-category-content active" data-cat-content="basic">
+        <div class="shape-type-grid" role="radiogroup" aria-label="Formas básicas">
+          <button class="shape-btn active" data-shape="box" title="Cubo / Prisma rectangular">Cubo</button>
+          <button class="shape-btn" data-shape="cylinder" title="Cilindro / Columna / Varilla">Cilindro</button>
+          <button class="shape-btn" data-shape="cone" title="Cono / Aguja">Cono</button>
+          <button class="shape-btn" data-shape="sphere" title="Esfera / Domo">Esfera</button>
+          <button class="shape-btn" data-shape="torus" title="Anillo / Toroide">Anillo</button>
+        </div>
+      </div>
+
+      <div class="shape-category-content hidden" data-cat-content="smooth">
+        <div class="shape-type-grid" role="radiogroup" aria-label="Formas para alisar bordes">
+          <button class="shape-btn" data-shape="round_edge" title="Borde curvo convexo 90° para aristas">Borde Curvo</button>
+          <button class="shape-btn" data-shape="round_corner" title="Esquina esférica 3D para unir 3 bordes curvos">Esq. Curva</button>
+          <button class="shape-btn" data-shape="wedge" title="Rampa o bisel recto a 45°">Rampa / Bisel</button>
+          <button class="shape-btn" data-shape="corner_wedge" title="Chaflán exterior para esquinas o tejados a 4 aguas">Chaflán Esq.</button>
+          <button class="shape-btn" data-shape="inner_wedge" title="Chaflán interior para valles o entalles">Chaflán Interior</button>
+          <button class="shape-btn" data-shape="concave_edge" title="Borde cóncavo / escocia interior para zócalos">Moldura Cóncava</button>
+        </div>
+      </div>
+
+      <div class="shape-category-content hidden" data-cat-content="poly">
+        <div class="shape-type-grid" role="radiogroup" aria-label="Polígonos y estructuras">
+          <button class="shape-btn" data-shape="stairs" title="Escalera de 2 peldaños prefabricada">Escalera</button>
+          <button class="shape-btn" data-shape="pyramid" title="Pirámide regular de 4 caras">Pirámide</button>
+          <button class="shape-btn" data-shape="triangle_prism" title="Prisma triangular equilátero">Triángulo</button>
+          <button class="shape-btn" data-shape="hexagon" title="Prisma hexagonal (6 caras)">Hexágono</button>
+          <button class="shape-btn" data-shape="octagon" title="Prisma octogonal (8 caras)">Octágono</button>
+        </div>
+      </div>
+
+      <!-- Chips de Presets Rápidos -->
+      <div class="shape-presets-wrap">
+        <div class="presets-label-row">
+          <span class="sub-label">PRESETS RÁPIDOS</span>
+        </div>
+        <div class="shape-presets-chips">
+          <button class="preset-chip active" data-preset="cube-1" title="Cubo estándar 1×1×1">1×1</button>
+          <button class="preset-chip" data-preset="cube-half" title="Medio bloque 0.5×0.5×0.5">0.5</button>
+          <button class="preset-chip" data-preset="cube-micro" title="Micro-cubo 0.25×0.25×0.25">0.25</button>
+          <button class="preset-chip" data-preset="round-edge-1" title="Borde curvo 1×1×1">Borde Curvo</button>
+          <button class="preset-chip" data-preset="round-corner-1" title="Esquina esférica 1×1×1">Esq. Curva</button>
+          <button class="preset-chip" data-preset="ramp-45" title="Rampa inclinada a 45°">Rampa 45°</button>
+          <button class="preset-chip" data-preset="corner-wedge-1" title="Chaflán exterior de esquina 1×1×1">Chaflán Esq.</button>
+          <button class="preset-chip" data-preset="stairs-1" title="Escalera de 2 peldaños">Escalera</button>
+          <button class="preset-chip" data-preset="pyramid-1" title="Pirámide regular 1×1×1">Pirámide</button>
+          <button class="preset-chip" data-preset="hex-col" title="Columna hexagonal 4×1">Hex 4×1</button>
+          <button class="preset-chip" data-preset="oct-col" title="Columna octogonal 4×1">Oct 4×1</button>
+          <button class="preset-chip" data-preset="sheet-thin" title="Lámina ultra fina (espesor 0.1)">Lámina 0.1</button>
+          <button class="preset-chip" data-preset="sheet-plate" title="Placa fina (espesor 0.2)">Placa 0.2</button>
+          <button class="preset-chip" data-preset="beam-long" title="Viga horizontal 4×1">Viga 4×1</button>
+          <button class="preset-chip" data-preset="rod-thin" title="Varilla cilíndrica delgada">Varilla</button>
+          <button class="preset-chip" data-preset="column" title="Columna cilíndrica">Columna</button>
+          <button class="preset-chip" data-preset="sphere-dome" title="Domo esférico">Domo</button>
+          <button class="preset-chip" data-preset="ring" title="Anillo plano">Anillo</button>
+        </div>
+      </div>
+
+      <!-- Dimensiones Personalizadas (X, Y, Z) -->
+      <div class="dimensions-control-group">
+        <div class="presets-label-row">
+          <span class="sub-label">DIMENSIONES (X, Y, Z)</span>
+        </div>
+        <div class="dim-inputs-grid">
+          <div class="dim-input-col">
+            <label for="dim-x">Ancho X</label>
+            <input type="number" id="dim-x" min="0.05" max="16.0" step="0.05" value="1.0" class="dim-number-input" />
+          </div>
+          <div class="dim-input-col">
+            <label for="dim-y">Alto Y</label>
+            <input type="number" id="dim-y" min="0.05" max="16.0" step="0.05" value="1.0" class="dim-number-input" />
+          </div>
+          <div class="dim-input-col">
+            <label for="dim-z">Largo Z</label>
+            <input type="number" id="dim-z" min="0.05" max="16.0" step="0.05" value="1.0" class="dim-number-input" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Punto de Anclaje / Pivote -->
+      <div class="anchor-control-group">
+        <div class="presets-label-row">
+          <span class="sub-label">ANCLAJE (PIVOTE)</span>
+          <span id="active-anchor-badge" class="mono-badge">BASE</span>
+        </div>
+        <div class="anchor-btn-group" role="radiogroup" aria-label="Punto de anclaje de la pieza">
+          <button class="anchor-btn active" data-anchor="bottom" title="Anclar por la base inferior (suelo / apilar)">Base</button>
+          <button class="anchor-btn" data-anchor="center" title="Anclar por el centro geométrico">Centro</button>
+          <button class="anchor-btn" data-anchor="top" title="Anclar por el tope superior (colgar de techos)">Tope</button>
+          <button class="anchor-btn" data-anchor="side" title="Anclar al ras contra muros o caras laterales">Pared</button>
+          <button class="anchor-btn" data-anchor="corner" title="Anclar por la esquina inferior">Esquina</button>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de Ajuste / Snap Grid -->
+      <div class="snap-control-group">
+        <div class="presets-label-row">
+          <span class="sub-label">AJUSTE / SNAP</span>
+        </div>
+        <div class="snap-btn-group" role="radiogroup" aria-label="Ajuste de colocación">
+          <button class="snap-btn" data-snap="1.0" title="Ajuste a bloques enteros (1.0)">1.0</button>
+          <button class="snap-btn active" data-snap="0.5" title="Medio bloque (0.5)">0.5</button>
+          <button class="snap-btn" data-snap="0.25" title="Cuarto de bloque (0.25)">0.25</button>
+          <button class="snap-btn" data-snap="0.1" title="Ajuste fino (0.1)">0.1</button>
+          <button class="snap-btn" data-snap="0.0" title="Colocación libre continua (sin snap)">Libre</button>
+        </div>
+        <div class="snap-hint-text">
+          <span>Giro de pieza: <kbd>R</kbd> (horizontal) · <kbd>Shift+R</kbd> (vertical)</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="panel-divider"></div>
+
+    <!-- Sección Paleta -->
+    <section class="inspector-section">
+      <div class="section-header">
+        <h2 class="section-title">PALETA DE COLOR</h2>
+        <span id="active-hex-label" class="mono-badge">#CB4B16</span>
+      </div>
+
+      <div id="palette-grid" class="palette-grid" role="listbox" aria-label="Colores predefinidos"></div>
+
+      <div class="custom-color-row">
+        <label class="color-picker-wrapper" title="Elegir color personalizado">
+          <input type="color" id="color-picker" value="#CB4B16" />
+          <span id="color-preview-swatch" class="color-preview-swatch"></span>
+          <span class="color-picker-text">Color libre</span>
+        </label>
+        <button id="btn-save-swatch" class="btn btn-xs" title="Guardar color actual en la ranura seleccionada de la paleta">
+          Fijar en ranura
+        </button>
+      </div>
+    </section>
+
+    <div class="panel-divider"></div>
+
+    <!-- Sección Material Físico -->
+    <section class="inspector-section">
+      <div class="section-header">
+        <h2 class="section-title">MATERIAL FÍSICO</h2>
+        <span id="active-mat-badge" class="mono-badge">MATE</span>
+      </div>
+
+      <div class="material-type-grid" role="radiogroup" aria-label="Tipo de material">
+        <button class="mat-btn active" data-material="matte">Mate</button>
+        <button class="mat-btn" data-material="metal">Metálico</button>
+        <button class="mat-btn" data-material="glass">Cristal</button>
+        <button class="mat-btn" data-material="emissive">Emisivo</button>
+      </div>
+
+      <div class="sliders-container">
+        <div class="slider-row" id="row-roughness">
+          <div class="slider-label-row">
+            <label for="slider-roughness">Rugosidad</label>
+            <span id="val-roughness" class="mono-val">0.75</span>
+          </div>
+          <input type="range" id="slider-roughness" min="0.05" max="1.0" step="0.05" value="0.75" />
+        </div>
+
+        <div class="slider-row" id="row-metalness">
+          <div class="slider-label-row">
+            <label for="slider-metalness">Metalicidad</label>
+            <span id="val-metalness" class="mono-val">0.05</span>
+          </div>
+          <input type="range" id="slider-metalness" min="0.0" max="1.0" step="0.05" value="0.05" />
+        </div>
+
+        <div class="slider-row" id="row-opacity">
+          <div class="slider-label-row">
+            <label for="slider-opacity">Opacidad</label>
+            <span id="val-opacity" class="mono-val">1.00</span>
+          </div>
+          <input type="range" id="slider-opacity" min="0.20" max="1.0" step="0.05" value="1.00" />
+        </div>
+
+        <div class="slider-row" id="row-emissive">
+          <div class="slider-label-row">
+            <label for="slider-emissive">Emisión Luz</label>
+            <span id="val-emissive" class="mono-val">0.00</span>
+          </div>
+          <input type="range" id="slider-emissive" min="0.0" max="3.0" step="0.1" value="0.0" />
+        </div>
+      </div>
+    </section>
+
+    <div class="panel-divider"></div>
+
+    <!-- Sección Estudio / Render e Iluminación -->
+    <section class="inspector-section">
+      <div class="section-header">
+        <h2 class="section-title">ESTUDIO &amp; LUZ</h2>
+        <span id="render-state-badge" class="mono-badge"> TIEMPO REAL </span>
+      </div>
+
+      <div class="sliders-container">
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <label for="slider-sun-azimuth">Ángulo Solar</label>
+            <span id="val-sun-azimuth" class="mono-val">45°</span>
+          </div>
+          <input type="range" id="slider-sun-azimuth" min="0" max="360" step="1" value="45" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <label for="slider-sun-elevation">Elevación Solar</label>
+            <span id="val-sun-elevation" class="mono-val">55°</span>
+          </div>
+          <input type="range" id="slider-sun-elevation" min="12" max="88" step="1" value="55" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <label for="slider-sun-intensity">Intensidad Luz</label>
+            <span id="val-sun-intensity" class="mono-val">2.2</span>
+          </div>
+          <input type="range" id="slider-sun-intensity" min="0.4" max="4.0" step="0.1" value="2.2" />
+        </div>
+      </div>
+
+      <div class="toggles-grid">
+        <label class="toggle-pill" title="Mostrar u ocultar líneas de cuadrícula infinita (G)">
+          <input type="checkbox" id="chk-grid" checked />
+          <span>Cuadrícula</span>
+        </label>
+        <label class="toggle-pill" title="Mostrar contornos técnicos en los bloques">
+          <input type="checkbox" id="chk-edges" checked />
+          <span>Bordes</span>
+        </label>
+        <label class="toggle-pill" title="Proyectar sombras suaves sobre los bloques y el suelo">
+          <input type="checkbox" id="chk-shadows" checked />
+          <span>Sombras</span>
+        </label>
+        <label class="toggle-pill" title="Oclusión ambiental por cavidad y post-procesado">
+          <input type="checkbox" id="chk-ao" checked />
+          <span>Oclusión AO</span>
+        </label>
+        <label class="toggle-pill" title="Resplandor atmosférico para vóxeles emisivos">
+          <input type="checkbox" id="chk-bloom" checked />
+          <span>Bloom Luz</span>
+        </label>
+        <label class="toggle-pill" title="Exportar PNG sin fondo (#FAF4E5 transparente)">
+          <input type="checkbox" id="chk-transparent-png" />
+          <span>PNG Alfa</span>
+        </label>
+      </div>
+    </section>
+  </div>
+  <!-- /#inspector-standard-view -->
+
+  <!-- Vista de Chat con Agente IA -->
+  <div id="inspector-ai-view" class="inspector-view ai-chat-view hidden">
+    <div class="ai-chat-header">
+      <div class="ai-title-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"></path>
+        </svg>
+        <span class="ai-header-title">AGENTE IA</span>
+      </div>
+      <div class="ai-header-actions">
+        <span id="ai-active-model-pill" class="ai-model-pill" title="Proveedor y modelo activo">Gemini</span>
+        <button id="btn-ai-open-settings" class="btn btn-icon btn-xs" title="Configurar API y Gobernador de Cuota">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+        <button id="btn-ai-clear-chat" class="btn btn-icon btn-xs" title="Limpiar conversación actual">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Estado / Conectividad y Telemetría de Sesión -->
+    <div id="ai-chat-status-bar" class="ai-status-bar">
+      <div class="ai-status-state">
+        <span class="ai-status-indicator idle" id="ai-status-indicator"></span>
+        <span id="ai-status-text" class="ai-status-label">Listo</span>
+      </div>
+      <div id="ai-session-tokens" class="ai-session-tokens-badge" role="button" tabindex="0" title="Consumo acumulado de tokens en esta sesión (clic o hover para desglose)">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path>
+          <path d="M12 6v2m0 8v2"></path>
+        </svg>
+        <span class="ai-session-tokens-prefix">Sesión:</span>
+        <span id="ai-session-tokens-count" class="ai-session-tokens-val">0 tok</span>
+        <div class="ai-tokens-tooltip">
+          <div class="tooltip-header">Consumo de la Sesión</div>
+          <div class="tooltip-row">
+            <span class="tooltip-label">Entrada (Prompt):</span>
+            <strong id="ai-session-input-tokens">0</strong>
+          </div>
+          <div class="tooltip-row">
+            <span class="tooltip-label">Salida (Respuesta):</span>
+            <strong id="ai-session-output-tokens">0</strong>
+          </div>
+          <div class="tooltip-divider"></div>
+          <div class="tooltip-row total">
+            <span class="tooltip-label">Total acumulado:</span>
+            <strong id="ai-session-total-tokens">0 tok</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historial de Mensajes -->
+    <div id="ai-chat-messages" class="ai-messages-container" role="log" aria-live="polite">
+      <div class="ai-chat-welcome">
+        <p class="welcome-lead"><strong>Asistente de Modelado VOXEL</strong></p>
+        <p>Describe lo que deseas construir o modificar. El agente cuenta con herramientas de modelado paramétrico, inspección espacial, anclaje de piezas y renderizado.</p>
+        <div class="welcome-hints">
+          <span class="hint-title">Prueba diciendo:</span>
+          <button type="button" class="ai-chip-prompt" data-text="Construye una torre cilíndrica de 8 bloques de altura con un remate cónico">"Torre cilíndrica con remate cónico"</button>
+          <button type="button" class="ai-chip-prompt" data-text="Construye una pirámide escalonada de 5 niveles">"Pirámide escalonada de 5 niveles"</button>
+          <button type="button" class="ai-chip-prompt" data-text="Inspecciona el modelo actual y dime cuántas piezas hay">"Inspeccionar modelo actual"</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Formulario de Entrada -->
+    <form id="ai-chat-form" class="ai-form-container">
+      <!-- Banner de Modo Edición de Mensaje -->
+      <div id="ai-edit-mode-banner" class="ai-edit-mode-banner hidden">
+        <div class="edit-banner-left">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span class="edit-banner-title">Editando último mensaje</span>
+        </div>
+        <label class="edit-banner-checkbox-label" title="Si está activo, al reenviar se desharán las piezas o modificaciones 3D realizadas por la IA en este turno">
+          <input type="checkbox" id="ai-revert-changes-checkbox" checked />
+          <span>Revertir cambios 3D</span>
+        </label>
+        <button type="button" id="btn-cancel-edit-msg" class="btn-cancel-edit" title="Cancelar edición">✕</button>
+      </div>
+
+      <div class="ai-input-wrap">
+        <textarea
+          id="ai-prompt-input"
+          rows="2"
+          placeholder="Describe tu diseño o comando... (Enter envía, Shift+Enter nueva línea)"
+          aria-label="Mensaje para el agente IA"
+        ></textarea>
+      </div>
+      <div class="ai-form-footer">
+        <button type="button" id="btn-ai-stop" class="btn btn-xs btn-danger hidden" title="Detener generación en curso">
+          <span>Detener</span>
+        </button>
+        <div class="ai-footer-spacer"></div>
+        <button type="submit" id="btn-ai-send" class="btn btn-accent btn-sm" title="Enviar instrucción a la IA">
+          <span>Enviar</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+      </div>
+    </form>
+  </div>
+</aside>
+
+  <!-- HUD Inferior: Coordenadas, Estadísticas y Guía Rápida -->
+  <footer id="panel-bottom" class="floating-panel status-hud" aria-label="Estado del lienzo y coordenadas">
+    <div class="hud-group">
+      <span class="hud-indicator"></span>
+      <span id="hud-tool-label" class="hud-strong">VÓXEL (B)</span>
+    </div>
+
+    <div class="hud-divider"></div>
+
+    <div class="hud-group mono-coords" id="hud-coords">
+      <span>X: <strong id="coord-x">0</strong></span>
+      <span>Y: <strong id="coord-y">0</strong></span>
+      <span>Z: <strong id="coord-z">0</strong></span>
+    </div>
+
+    <div class="hud-divider"></div>
+
+    <div class="hud-group mono-coords">
+      <span>BLOQUES: <strong id="hud-voxel-count">0</strong></span>
+    </div>
+
+    <div class="hud-divider divider-piece"></div>
+
+    <div class="hud-group" id="hud-piece-group" title="Forma activa, anclaje y ajuste (personalizable en panel derecho)">
+      <span>PIEZA:</span>
+      <strong id="hud-shape-label" class="hud-strong">CUBO</strong>
+      <span id="hud-anchor-label" class="hud-sub-badge">BASE</span>
+      <span id="hud-snap-label" class="hud-sub-badge">0.5</span>
+    </div>
+
+    <div class="hud-divider divider-cam-chips"></div>
+
+    <button id="btn-hud-cam-mode" class="btn btn-xs btn-chip" title="Alternar entre Cámara Órbita y Cámara Libre (K)">
+      <span>CAM:</span>
+      <strong id="hud-cam-mode-label">ÓRBITA</strong>
+    </button>
+    <button id="btn-hud-look-style" class="btn btn-xs btn-chip" title="Personalizar estilo de giro en Cámara Libre: Pivote vs Juego 3D (Tecla J)">
+      <span>GIRO:</span>
+      <strong id="hud-look-style-label">PIVOTE</strong>
+    </button>
+
+    <div class="hud-divider divider-shortcuts"></div>
+
+    <div class="hud-group hud-shortcuts" id="hud-hint">
+      <span class="hud-shortcut-item hint-long" id="hud-nav-hint"><kbd>Flechas</kbd> Mover</span>
+      <span class="hud-shortcut-item hint-med"><kbd>K</kbd> Órbita</span>
+      <span class="hud-shortcut-item hint-long"><kbd>J</kbd> Pivote</span>
+      <span class="hud-shortcut-item hint-short"><kbd>Clic Der</kbd> Mirar</span>
+    </div>
+
+    <div class="hud-divider"></div>
+
+    <button id="btn-help" class="btn btn-xs btn-ghost" title="Guía completa de controles y navegación 3D (H)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      <span>Ayuda (H)</span>
+    </button>
+  </footer>
+
+  <!-- Pestañas de Colapso / Expansión para los 4 Paneles Principales -->
+  <button
+    id="tab-top"
+    class="panel-tab panel-tab-top"
+    data-collapse-target="panel-top"
+    aria-expanded="true"
+    title="Colapsar / Mostrar barra superior"
+  >
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="18 15 12 9 6 15"></polyline>
+    </svg>
+  </button>
+
+  <button
+    id="tab-left"
+    class="panel-tab panel-tab-left"
+    data-collapse-target="panel-left"
+    aria-expanded="true"
+    title="Colapsar / Mostrar herramientas izquierdas"
+  >
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="15 18 9 12 15 6"></polyline>
+    </svg>
+  </button>
+
+  <button
+    id="tab-right"
+    class="panel-tab panel-tab-right"
+    data-collapse-target="panel-right"
+    aria-expanded="true"
+    title="Colapsar / Mostrar inspector derecho"
+  >
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </button>
+
+  <button
+    id="tab-bottom"
+    class="panel-tab panel-tab-bottom"
+    data-collapse-target="panel-bottom"
+    aria-expanded="true"
+    title="Colapsar / Mostrar HUD inferior"
+  >
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </button>
+
+  <!-- Modal Emergente de Ayuda y Navegación 3D -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">GUÍA</span>
+          <h2 id="help-modal-title" class="modal-title">MODALIDADES DE CÁMARA Y NAVEGACIÓN 3D</h2>
+        </div>
+        <button id="btn-close-help" class="btn btn-icon btn-sm" aria-label="Cerrar modal (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Columna 1: Modalidades de Cámara -->
+        <div class="help-card">
+          <h3 class="help-card-title">MODALIDADES DE CÁMARA (K / J)</h3>
+          <p class="help-desc">Alterna entre Orbital Clásico y Cámara Libre con <kbd>K</kbd>, y personaliza el estilo de giro con <kbd>J</kbd>:</p>
+          <ul class="help-list">
+            <li>
+              <div class="key-combo"><kbd>K</kbd> <strong>Modo Cámara Libre</strong></div>
+              <span>Permite navegar por el entorno 3D con las flechas o teclado numérico</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>J</kbd> <strong>Giro: Pivote vs Juego 3D (FPS)</strong></div>
+              <span>Alterna cómo responde la cámara al mover el cursor:</span>
+            </li>
+            <li style="margin-left: 8px;">
+              <div class="key-combo"><strong style="color:var(--accent);">1. Método Juego 3D (FPS)</strong></div>
+              <span>Mover el cursor con clic derecho (o tecla <kbd>F2</kbd> para captura) gira la mirada en 1ª persona con cabeceo y guiñada directa como un videojuego 3D</span>
+            </li>
+            <li style="margin-left: 8px;">
+              <div class="key-combo"><strong style="color:var(--accent);">2. Método Pivote en Cursor</strong></div>
+              <span>Clic derecho toma como centro el punto bajo el puntero para orbitar localmente a su alrededor</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Flechas / NumPad 8, 4, 6, 2</kbd></div>
+              <span>Avanzar, retroceder y desplazarse lateralmente</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>NumPad 9 / 3</kbd> (o <kbd>RePág / AvPág</kbd>)</div>
+              <span>Subir (+Y) o descender (-Y) en el entorno</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Shift</kbd> + <kbd>Flechas / NumPad</kbd></div>
+              <span>Desplazamiento a velocidad turbo</span>
+            </li>
+            <li style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-subtle);">
+              <div class="key-combo"><strong>Modo Cámara Orbital Clásica (<kbd>K</kbd>)</strong></div>
+              <span>Orbita exclusivamente alrededor del objetivo central fijo (sin desplazamiento por el entorno)</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Columna 2: Ratón / Puntero -->
+        <div class="help-card">
+          <h3 class="help-card-title">RATÓN Y GESTOS</h3>
+          <p class="help-desc">Control ergonómico estilo MagicaVoxel sobre el lienzo 3D:</p>
+          <ul class="help-list">
+            <li>
+              <div class="key-combo"><kbd>Clic Izquierdo</kbd></div>
+              <span>Usar herramienta activa (construir, trazar, pintar)</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Clic Derecho + Arrastrar</kbd></div>
+              <span>Orbitar la cámara libremente en 360°</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Clic Medio + Arrastrar</kbd></div>
+              <span>Paneo lateral y vertical de cámara</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Rueda de Ratón</kbd></div>
+              <span>Zoom / Grosor y altura en Caja 3D (U) y Línea</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Alt</kbd> + <kbd>Clic Izquierdo</kbd></div>
+              <span>Gotero: toma color y material del bloque</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Shift</kbd> + <kbd>Clic</kbd> (en Vóxel)</div>
+              <span>Borrador rápido al vuelo</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Doble Clic</kbd> (en Selección)</div>
+              <span>Seleccionar pieza 3D conectada completa</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Columna 3: Herramientas y Atajos -->
+        <div class="help-card">
+          <h3 class="help-card-title">HERRAMIENTAS Y ATAJOS</h3>
+          <p class="help-desc">Acceso rápido desde el teclado a todo el taller:</p>
+          <ul class="help-list">
+            <li>
+              <div class="key-combo"><kbd>B</kbd> / <kbd>L</kbd> / <kbd>U</kbd> / <kbd>O</kbd></div>
+              <span>Vóxel / Línea 3D / Caja / Esfera</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>F</kbd></div>
+              <span>Extrusión de cara coplanar contigua</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>V</kbd> / <kbd>G</kbd></div>
+              <span>Pintar vóxel / Cubeta 3D (Flood Fill)</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>E</kbd> / <kbd>I</kbd> / <kbd>S</kbd></div>
+              <span>Borrar / Gotero / Selección 3D</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Tab</kbd></div>
+              <span>Alternar modo Modelar / Estudio Render</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></div>
+              <span>Deshacer / Rehacer</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>Ctrl+S</kbd> / <kbd>Ctrl+Shift+S</kbd></div>
+              <span>Guardar proyecto activo / Exportar archivo JSON</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>R</kbd> / <kbd>Shift+R</kbd></div>
+              <span>Rotar pieza activa (horizontal / vertical) o selección</span>
+            </li>
+            <li>
+              <div class="key-combo"><kbd>H</kbd></div>
+              <span>Abrir / cerrar esta ventana de ayuda</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="modal-footer-hint">Presiona <kbd>Esc</kbd> o <kbd>H</kbd> para cerrar este panel en cualquier momento.</span>
+        <button id="btn-dismiss-help" class="btn btn-accent btn-sm">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Emergente de Confirmación de Proyecto (Cambios sin guardar / Eliminación) -->
+  <div id="project-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span id="confirm-modal-badge" class="modal-badge">PROYECTO</span>
+          <h2 id="confirm-modal-title" class="modal-title">Cambios sin guardar</h2>
+        </div>
+        <button id="btn-close-confirm-modal" class="btn btn-icon" title="Cancelar (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body-confirm">
+        <p id="confirm-modal-message" class="confirm-modal-text">
+          Tienes ediciones pendientes en el proyecto actual. ¿Deseas guardarlas antes de continuar?
+        </p>
+      </div>
+
+      <div class="modal-footer modal-footer-confirm">
+        <button id="btn-confirm-cancel" class="btn btn-ghost btn-sm">Cancelar</button>
+        <div class="confirm-actions-right">
+          <button id="btn-confirm-secondary" class="btn btn-ghost btn-sm btn-danger-outline">Descartar cambios</button>
+          <button id="btn-confirm-primary" class="btn btn-accent btn-sm">Guardar y continuar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Configuración de IA y Gobernador de Cuota -->
+  <div id="ai-settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title">
+    <div class="modal-card modal-card-md">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">INTELIGENCIA ARTIFICIAL</span>
+          <h2 id="ai-settings-title" class="modal-title">CONFIGURACIÓN DE PROVEEDORES Y CUOTA</h2>
+        </div>
+        <button id="btn-close-ai-settings" class="btn btn-icon btn-sm" aria-label="Cerrar modal (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body ai-settings-body">
+        <!-- Pestañas de Selección de Proveedor -->
+        <div class="ai-provider-tabs" role="tablist">
+          <button type="button" class="ai-tab-btn active" data-provider="google" role="tab" aria-selected="true">
+            <span class="provider-tab-icon">✨</span>
+            <div class="provider-tab-info">
+              <strong>Google AI Studio</strong>
+              <small>Gemini API Directa</small>
+            </div>
+          </button>
+          <button type="button" class="ai-tab-btn" data-provider="openrouter" role="tab" aria-selected="false">
+            <span class="provider-tab-icon">🌐</span>
+            <div class="provider-tab-info">
+              <strong>OpenRouter</strong>
+              <small>Multi-proveedor / OpenAI</small>
+            </div>
+          </button>
+        </div>
+
+        <!-- Panel Google AI Studio -->
+        <div id="ai-tab-panel-google" class="ai-provider-panel">
+          <div class="ai-field-group">
+            <label for="ai-google-api-key" class="ai-field-label">
+              <span>Google AI Studio API Key</span>
+              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="ai-hint-link">Obtener clave gratuita ↗</a>
+            </label>
+            <div class="ai-input-with-action">
+              <input type="password" id="ai-google-api-key" placeholder="AIzaSy..." class="ai-text-input" autocomplete="off" />
+              <button type="button" class="btn-toggle-visibility" data-target="ai-google-api-key" title="Mostrar u ocultar clave">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+            <p class="ai-field-desc">Se almacena de forma local en tu navegador (LocalStorage).</p>
+          </div>
+
+          <div class="ai-field-group">
+            <label for="ai-google-model" class="ai-field-label">Modelo de IA (identificador libre)</label>
+            <input type="text" id="ai-google-model" placeholder="gemini-2.5-flash" class="ai-text-input" />
+            <div class="ai-model-chips">
+              <span class="chips-label">Sugeridos:</span>
+              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.5-flash">gemini-2.5-flash</button>
+              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.5-pro">gemini-2.5-pro</button>
+              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.0-flash">gemini-2.0-flash</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel OpenRouter -->
+        <div id="ai-tab-panel-openrouter" class="ai-provider-panel hidden">
+          <div class="ai-field-group">
+            <label for="ai-openrouter-api-key" class="ai-field-label">
+              <span>OpenRouter API Key</span>
+              <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="ai-hint-link">Obtener clave de OpenRouter ↗</a>
+            </label>
+            <div class="ai-input-with-action">
+              <input type="password" id="ai-openrouter-api-key" placeholder="sk-or-v1-..." class="ai-text-input" autocomplete="off" />
+              <button type="button" class="btn-toggle-visibility" data-target="ai-openrouter-api-key" title="Mostrar u ocultar clave">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+            <p class="ai-field-desc">Se almacena de forma local en tu navegador (LocalStorage).</p>
+          </div>
+
+          <div class="ai-field-group">
+            <label for="ai-openrouter-model" class="ai-field-label">Modelo de IA (identificador libre)</label>
+            <input type="text" id="ai-openrouter-model" placeholder="google/gemini-2.5-flash" class="ai-text-input" />
+            <div class="ai-model-chips">
+              <span class="chips-label">Sugeridos:</span>
+              <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="google/gemini-2.5-flash">gemini-2.5-flash</button>
+              <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="anthropic/claude-3.7-sonnet">claude-3.7-sonnet</button>
+              <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="openai/gpt-4o">gpt-4o</button>
+              <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="meta-llama/llama-3.3-70b-instruct">llama-3.3-70b</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-section-divider"></div>
+
+        <!-- Gobernador de Cuota y Frecuencia -->
+        <div class="ai-governor-section">
+          <div class="governor-header">
+            <h3 class="governor-title">GOBERNADOR DE TASA Y FLUJO AGÉNTICO</h3>
+            <span class="governor-badge">CUOTA API</span>
+          </div>
+
+          <div class="governor-grid">
+            <div class="governor-item full-width">
+              <label for="ai-gov-mode" class="gov-label">Estrategia de Ejecución</label>
+              <select id="ai-gov-mode" class="gov-select">
+                <option value="multistep">Multi-paso Autónomo (Agente Completo - Recomendado)</option>
+                <option value="single">Llamada Única (Una sola respuesta / acción por turno)</option>
+              </select>
+            </div>
+
+            <div class="governor-item">
+              <label for="ai-gov-max-iterations" class="gov-label">Iteraciones Máximas</label>
+              <input type="number" id="ai-gov-max-iterations" min="1" max="25" value="10" class="gov-input" />
+              <small class="gov-help">Límite de pasos del agente (1 - 25)</small>
+            </div>
+
+            <div class="governor-item">
+              <label for="ai-gov-rpm" class="gov-label">Límite Solicitudes / Min (RPM)</label>
+              <input type="number" id="ai-gov-rpm" min="1" max="120" value="15" class="gov-input" />
+              <small class="gov-help">Protección contra límites de tasa</small>
+            </div>
+
+            <div class="governor-item">
+              <label for="ai-gov-min-delay" class="gov-label">Demora Mínima entre Pasos (ms)</label>
+              <input type="number" id="ai-gov-min-delay" min="0" max="10000" step="100" value="1000" class="gov-input" />
+              <small class="gov-help">Pausa preventiva entre llamadas</small>
+            </div>
+
+            <div class="governor-item">
+              <label for="ai-gov-sliding-window" class="gov-label">Ventana de Memoria Reciente</label>
+              <input type="number" id="ai-gov-sliding-window" min="1" max="15" value="4" class="gov-input" />
+              <small class="gov-help">Turnos previos que recuerda el agente</small>
+            </div>
+
+            <div class="governor-item full-width">
+              <label class="toggle-pill" style="margin-top: 4px;">
+                <input type="checkbox" id="ai-gov-auto-retry" checked />
+                <span>Reintento automático con espera exponencial ante error 429</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Caja de Retroalimentación de Validación -->
+        <div id="ai-validation-status-box" class="ai-validation-box hidden">
+          <div class="validation-status-indicator"></div>
+          <div class="validation-status-content">
+            <strong id="ai-validation-title">Estado de validación</strong>
+            <p id="ai-validation-msg">Detalles de la conexión...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer ai-modal-footer">
+        <button type="button" id="btn-ai-validate-conn" class="btn btn-ghost btn-sm">
+          <span>Validar Conexión</span>
+        </button>
+        <button type="button" id="btn-ai-validate-save" class="btn btn-accent-outline btn-sm">
+          <span>Validar y Guardar</span>
+        </button>
+        <div class="footer-spacer"></div>
+        <button type="button" id="btn-ai-save-settings" class="btn btn-accent btn-sm">
+          <span>Guardar</span>
+        </button>
+        <button type="button" id="btn-ai-cancel-settings" class="btn btn-ghost btn-sm">
+          <span>Cancelar</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Sincronización y Respaldo Inteligente en GitHub -->
+  <div id="github-sync-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div class="modal-card modal-card-md sync-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">RESPALDO & NUBE</span>
+          <h2 id="sync-modal-title" class="modal-title">SINCRONIZACIÓN CON GITHUB</h2>
+        </div>
+        <button id="btn-close-sync-modal" class="btn btn-icon btn-sm" aria-label="Cerrar modal (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body sync-modal-body">
+        <!-- 1. Tarjeta de Estado y Autenticación de Acceso -->
+        <div class="sync-section-card">
+          <div class="sync-card-header">
+            <div class="sync-card-title-group">
+              <span class="sync-badge-pill" id="sync-server-badge">Servidor Vercel</span>
+              <strong class="sync-card-title" id="sync-repo-name">Conexión con Repositorio</strong>
+            </div>
+            <span id="sync-auth-status-pill" class="auth-status-pill locked">Bloqueado</span>
+          </div>
+
+          <!-- Si el servidor no está configurado -->
+          <div id="sync-unconfigured-msg" class="sync-alert-box alert-warning hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <div>
+              <strong>Variables de entorno no detectadas</strong>
+              <p>Agrega <code>GITHUB_PAT</code>, <code>GITHUB_REPO</code> y <code>SYNC_PASSWORD</code> en el panel de Vercel (o en tu archivo local <code>.env</code>).</p>
+            </div>
+          </div>
+
+          <!-- Formulario de Desbloqueo con Contraseña -->
+          <div id="sync-auth-form" class="sync-auth-form">
+            <div class="ai-field-group">
+              <label for="sync-password-input" class="ai-field-label">
+                <span>Contraseña de Acceso al Repositorio</span>
+                <span class="ai-hint-link" id="sync-session-expires-hint">Protección de usuario único</span>
+              </label>
+              <div class="ai-input-with-action">
+                <input type="password" id="sync-password-input" placeholder="Ingresa tu contraseña de sincronización..." class="ai-text-input" autocomplete="current-password" />
+                <button type="button" class="btn-toggle-visibility" data-target="sync-password-input" title="Mostrar u ocultar contraseña">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="sync-auth-options-row">
+              <div class="sync-ttl-wrap">
+                <label for="sync-ttl-select" class="sync-field-micro">Recordar sesión:</label>
+                <select id="sync-ttl-select" class="sync-select-sm">
+                  <option value="2">2 Horas</option>
+                  <option value="12" selected>12 Horas</option>
+                  <option value="24">24 Horas</option>
+                  <option value="168">7 Días</option>
+                </select>
+              </div>
+
+              <div class="sync-auth-btns">
+                <button type="button" id="btn-sync-auth" class="btn btn-accent btn-sm">
+                  <span>Desbloquear Acceso</span>
+                </button>
+                <button type="button" id="btn-sync-logout" class="btn btn-ghost btn-sm hidden">
+                  <span>Cerrar Sesión</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Comparador en Vivo: Local vs Repositorio Remoto -->
+        <div class="sync-comparison-grid">
+          <div class="sync-compare-card local-card">
+            <div class="compare-card-title">
+              <span class="compare-icon">💻</span>
+              <strong>EN ESTE NAVEGADOR</strong>
+            </div>
+            <div class="compare-stats">
+              <div class="stat-line">
+                <span class="stat-label">Proyectos locales:</span>
+                <strong class="stat-val" id="sync-local-count">3</strong>
+              </div>
+              <div class="stat-line">
+                <span class="stat-label">Estado local:</span>
+                <span class="stat-tag tag-ok" id="sync-local-state">Al día</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sync-compare-status-center">
+            <div id="sync-flow-badge" class="sync-flow-pill status-synced" title="Estado de sincronización">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span id="sync-flow-text">Sincronizado</span>
+            </div>
+          </div>
+
+          <div class="sync-compare-card remote-card">
+            <div class="compare-card-title">
+              <span class="compare-icon">☁️</span>
+              <strong>EN GITHUB (NUBE)</strong>
+            </div>
+            <div class="compare-stats">
+              <div class="stat-line">
+                <span class="stat-label">Último commit:</span>
+                <strong class="stat-val mono" id="sync-remote-sha">--</strong>
+              </div>
+              <div class="stat-line">
+                <span class="stat-label">Último respaldo:</span>
+                <span class="stat-val" id="sync-remote-time">Sin datos</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Políticas de Fusión y Respaldo No Destructivo -->
+        <div class="sync-policies-section">
+          <div class="governor-header">
+            <h3 class="governor-title">POLÍTICAS DE FUSIÓN Y AUTOMATIZACIÓN</h3>
+            <span class="governor-badge">SMART MERGE</span>
+          </div>
+
+          <div class="governor-grid">
+            <div class="governor-item full-width">
+              <label class="toggle-pill">
+                <input type="checkbox" id="sync-opt-autosync" checked />
+                <span>Respaldo automático en segundo plano al guardar cambios (15s debounce)</span>
+              </label>
+            </div>
+
+            <div class="governor-item full-width">
+              <label class="toggle-pill">
+                <input type="checkbox" id="sync-opt-focus-check" checked />
+                <span>Comprobar cambios remotos al volver a la pestaña de VOXEL Studio</span>
+              </label>
+            </div>
+
+            <div class="governor-item full-width">
+              <label class="toggle-pill">
+                <input type="checkbox" id="sync-opt-ai-config" checked />
+                <span>Respaldar configuración de IA (Claves API cifradas automáticamente con AES-256-GCM)</span>
+              </label>
+            </div>
+
+            <div class="governor-item full-width">
+              <label for="sync-opt-conflict-strat" class="gov-label">Estrategia ante Edición Simultánea del Mismo Proyecto</label>
+              <select id="sync-opt-conflict-strat" class="gov-select">
+                <option value="fork">Conservar ambas versiones (Crea una copia de conflicto - Cero pérdida de datos)</option>
+                <option value="union">Combinar bloques 3D (Unión aditiva en el espacio x, y, z)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Respaldo Manual en Archivo / Migración Directa -->
+        <div class="sync-section-card sync-offline-card">
+          <div class="sync-card-header">
+            <div class="sync-card-title-group">
+              <span class="sync-badge-pill">Migración Directa</span>
+              <strong class="sync-card-title">Copia de Seguridad en Archivo (Sin Servidor)</strong>
+            </div>
+          </div>
+          <p class="sync-offline-desc">
+            Exporta o restaura todos tus proyectos y ajustes en un archivo <code>.json</code> local sin necesidad de variables de entorno ni servidor (ideal para pasar tus datos de local a Vercel).
+          </p>
+          <div class="sync-offline-actions">
+            <button type="button" id="btn-modal-export-workspace" class="btn btn-ghost btn-sm" title="Descargar archivo JSON con todos los proyectos y configuraciones">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Descargar Copia Completa</span>
+            </button>
+            <button type="button" id="btn-modal-import-workspace" class="btn btn-accent-outline btn-sm" title="Importar y combinar un archivo de respaldo del espacio de trabajo">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Restaurar / Combinar Archivo</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Caja de Retroalimentación de Sincronización -->
+        <div id="sync-feedback-box" class="ai-validation-box hidden">
+          <div class="validation-status-indicator"></div>
+          <div class="validation-status-content">
+            <strong id="sync-feedback-title">Sincronizando...</strong>
+            <p id="sync-feedback-msg">Conectando con GitHub Contents API...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer sync-modal-footer">
+        <button type="button" id="btn-sync-check-remote" class="btn btn-ghost btn-sm" title="Consultar GitHub sin aplicar cambios locales">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Comprobar Nube</span>
+        </button>
+        <div class="footer-spacer"></div>
+        <button type="button" id="btn-sync-dismiss" class="btn btn-ghost btn-sm">
+          <span>Cerrar</span>
+        </button>
+        <button type="button" id="btn-sync-execute-now" class="btn btn-accent btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+          </svg>
+          <span>Sincronizar e Integrar Ahora</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay Exclusivo del Modo Jugar / Exploración 3D -->
+  <div id="play-mode-overlay" class="play-mode-overlay" aria-label="Modo de Exploración en Primera Persona">
+    <div class="play-mode-topbar">
+      <div class="play-mode-badge-wrap">
+        <span class="play-mode-title">EXPLORACIÓN 3D</span>
+        <span id="play-flight-badge" class="play-badge badge-walk">CAMINATA</span>
+      </div>
+      <div class="play-mode-hints">
+        <span class="hint-item"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Mover</span>
+        <span class="hint-item"><kbd>Ratón</kbd> Mirar</span>
+        <span class="hint-item"><kbd>Espacio</kbd> Saltar</span>
+        <span class="hint-item"><kbd>2× Espacio</kbd> Volar</span>
+        <span class="hint-item"><kbd>Shift</kbd> Bajar</span>
+      </div>
+      <button id="btn-exit-play-mode" class="btn btn-sm btn-accent btn-exit-play" title="Salir del modo de juego y volver a editar (Esc)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+        <span>Salir (Esc)</span>
+      </button>
+    </div>
+    <div class="play-crosshair" aria-hidden="true"></div>
+    <div id="play-pause-notice" class="play-pause-notice hidden">
+      <div class="pause-card">
+        <h3>Modo Jugar en Pausa</h3>
+        <p>El control del ratón ha sido liberado. Puedes reanudar la exploración o volver al editor de modelado.</p>
+        <div class="pause-card-actions">
+          <button id="btn-pause-exit-mode" class="btn btn-sm btn-danger-ghost" title="Salir del modo de juego y volver al editor">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+            <span>Salir del Modo</span>
+          </button>
+          <button id="btn-resume-play-mode" class="btn btn-sm btn-accent" title="Reanudar el control en primera persona">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Reanudar Control</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de Notificaciones Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Punto de entrada ES Module -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

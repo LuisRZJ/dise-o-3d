@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <!-- Sombra suave para el contenedor -->
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="1.5" dy="2" stdDeviation="1" flood-color="#435155" flood-opacity="0.25" />
+    </filter>
+    <linearGradient id="topFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF7F47" />
+      <stop offset="100%" stop-color="#CB4B16" />
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#CB4B16" />
+      <stop offset="100%" stop-color="#9C340B" />
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4F5E63" />
+      <stop offset="100%" stop-color="#343E42" />
+    </linearGradient>
+  </defs>
+
+  <!-- Tarjeta exterior con la paleta de alto contraste (#FAF4E5 y borde #435155) -->
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="#FAF4E5" stroke="#435155" stroke-width="3" filter="url(#shadow)" />
+
+  <!-- Sombra proyectada del vóxel -->
+  <ellipse cx="32" cy="49" rx="15" ry="4.5" fill="#435155" fill-opacity="0.2" />
+
+  <!-- Cubo Vóxel 3D Isométrico -->
+  <!-- Cara Izquierda (Terracota / Acento) -->
+  <polygon points="17,25 32,33 32,49 17,41" fill="url(#leftFace)" stroke="#435155" stroke-width="2" stroke-linejoin="round" />
+
+  <!-- Cara Derecha (Gris Pizarra / Contraste) -->
+  <polygon points="32,33 47,25 47,41 32,49" fill="url(#rightFace)" stroke="#435155" stroke-width="2" stroke-linejoin="round" />
+
+  <!-- Cara Superior (Naranja Vivo / Luz) -->
+  <polygon points="32,17 47,25 32,33 17,25" fill="url(#topFace)" stroke="#435155" stroke-width="2" stroke-linejoin="round" />
+
+  <!-- Rejilla técnica de subdivisión estilo vóxel (2x2) -->
+  <!-- Líneas en Cara Superior -->
+  <line x1="24.5" y1="21" x2="39.5" y2="29" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.8" />
+  <line x1="39.5" y1="21" x2="24.5" y2="29" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.8" />
+
+  <!-- Líneas en Cara Izquierda -->
+  <line x1="24.5" y1="29" x2="24.5" y2="45" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.5" />
+  <line x1="17" y1="33" x2="32" y2="41" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.5" />
+
+  <!-- Líneas en Cara Derecha -->
+  <line x1="39.5" y1="29" x2="39.5" y2="45" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.4" />
+  <line x1="32" y1="41" x2="47" y2="33" stroke="#FAF4E5" stroke-width="1.2" stroke-opacity="0.4" />
+
+  <!-- Pequeño cubo flotante o destello característico -->
+  <polygon points="46,12 50,14 46,16 42,14" fill="#CB4B16" stroke="#435155" stroke-width="1" />
+  <polygon points="42,14 46,16 46,20 42,18" fill="#9C340B" stroke="#435155" stroke-width="1" />
+  <polygon points="46,16 50,14 50,18 46,20" fill="#435155" stroke="#435155" stroke-width="1" />
+</svg>
