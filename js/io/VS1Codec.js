@@ -220,6 +220,7 @@ export class VS1Codec {
       throw new Error('El texto VS1 a decodificar está vacío o no es una cadena válida.');
     }
 
+    if (txt.length > 16 * 1024 * 1024) throw new Error('VS1 demasiado grande.');
     const lines = txt.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     if (lines.length === 0 || !lines[0].startsWith('VS1')) {
       throw new Error('Cabecera VS1 no encontrada en la primera línea.');
@@ -295,6 +296,10 @@ export class VS1Codec {
       const minY = Math.min(y, y2), maxY = Math.max(y, y2);
       const minZ = Math.min(z, z2), maxZ = Math.max(z, z2);
 
+      const volume = (maxX-minX+1)*(maxY-minY+1)*(maxZ-minZ+1);
+      if (![ox,oy,oz,...nums].every(n => Number.isSafeInteger(n) && Math.abs(n)<=10000000) || volume > 150000-voxels.length) {
+        throw new Error('El rango VS1 excede los límites del editor.');
+      }
       for (let X = minX; X <= maxX; X++) {
         for (let Y = minY; Y <= maxY; Y++) {
           for (let Z = minZ; Z <= maxZ; Z++) {

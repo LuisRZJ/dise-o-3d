@@ -214,9 +214,7 @@ export class UIManager {
     this.btnAiSaveSettings = document.getElementById('btn-ai-save-settings');
     this.btnAiValidateConn = document.getElementById('btn-ai-validate-conn');
     this.btnAiValidateSave = document.getElementById('btn-ai-validate-save');
-    this.aiGoogleApiKey = document.getElementById('ai-google-api-key');
     this.aiGoogleModel = document.getElementById('ai-google-model');
-    this.aiOpenrouterApiKey = document.getElementById('ai-openrouter-api-key');
     this.aiOpenrouterModel = document.getElementById('ai-openrouter-model');
     this.aiGovMode = document.getElementById('ai-gov-mode');
     this.aiGovMaxIterations = document.getElementById('ai-gov-max-iterations');
@@ -245,7 +243,6 @@ export class UIManager {
     this.syncUnconfiguredMsg = document.getElementById('sync-unconfigured-msg');
     this.syncAuthForm = document.getElementById('sync-auth-form');
     this.syncPasswordInput = document.getElementById('sync-password-input');
-    this.syncTtlSelect = document.getElementById('sync-ttl-select');
     this.btnSyncAuth = document.getElementById('btn-sync-auth');
     this.btnSyncLogout = document.getElementById('btn-sync-logout');
     this.syncLocalCount = document.getElementById('sync-local-count');
@@ -2411,11 +2408,9 @@ export class UIManager {
     const prompt = this.aiPromptInput.value.trim();
     if (!prompt) return;
 
-    const config = this.aiProviderService.getConfig();
-    const activeKey = config.activeProvider === 'google' ? config.googleApiKey : config.openrouterApiKey;
-    if (!activeKey || !activeKey.trim()) {
-      this.showToast('Configura tu clave de API antes de usar el Asistente IA.');
-      this.openAISettingsModal();
+    if (!this.githubSyncService.isAuthenticated()) {
+      this.showToast('Desbloquea la sesión de propietario para usar la IA.');
+      this.openGitHubSyncModal();
       return;
     }
 
@@ -2463,6 +2458,7 @@ export class UIManager {
     this.updateUserEditButtons();
 
     // Burbuja del asistente con acciones y Markdown
+    const config = this.aiProviderService.getConfig();
     const roleLabel = config.activeProvider === 'google' ? 'GEMINI' : 'OPENROUTER';
     const activeModelName = config.activeProvider === 'google' ? config.googleModel : config.openrouterModel;
     const assistantMsg = this.createChatMessageElement('assistant', `${roleLabel} (${activeModelName})`, '');
@@ -2889,9 +2885,7 @@ export class UIManager {
 
     this.selectAISettingsProvider(config.activeProvider || 'google');
 
-    if (this.aiGoogleApiKey) this.aiGoogleApiKey.value = config.googleApiKey || '';
     if (this.aiGoogleModel) this.aiGoogleModel.value = config.googleModel || 'gemini-2.5-flash';
-    if (this.aiOpenrouterApiKey) this.aiOpenrouterApiKey.value = config.openrouterApiKey || '';
     if (this.aiOpenrouterModel) this.aiOpenrouterModel.value = config.openrouterModel || 'google/gemini-2.5-flash';
 
     if (this.aiGovMode) this.aiGovMode.value = config.governor.mode || 'multistep';
@@ -2916,9 +2910,7 @@ export class UIManager {
 
   saveAISettingsFromForm() {
     const activeProvider = this._modalActiveProvider || 'google';
-    const googleApiKey = (this.aiGoogleApiKey?.value || '').trim();
     const googleModel = (this.aiGoogleModel?.value || '').trim() || 'gemini-2.5-flash';
-    const openrouterApiKey = (this.aiOpenrouterApiKey?.value || '').trim();
     const openrouterModel = (this.aiOpenrouterModel?.value || '').trim() || 'google/gemini-2.5-flash';
 
     const governor = {
@@ -2932,9 +2924,7 @@ export class UIManager {
 
     this.aiProviderService.saveConfig({
       activeProvider,
-      googleApiKey,
       googleModel,
-      openrouterApiKey,
       openrouterModel,
       governor
     });
@@ -2945,20 +2935,15 @@ export class UIManager {
   async handleValidateConnection(saveOnSuccess = false) {
     const provider = this._modalActiveProvider || 'google';
     const isGoogle = provider === 'google';
-    const apiKey = isGoogle ? (this.aiGoogleApiKey?.value || '').trim() : (this.aiOpenrouterApiKey?.value || '').trim();
     const model = isGoogle ? (this.aiGoogleModel?.value || '').trim() : (this.aiOpenrouterModel?.value || '').trim();
 
-    if (!apiKey) {
-      this.showValidationBox('error', 'Falta la API Key', `Por favor ingresa tu clave de ${isGoogle ? 'Google AI Studio' : 'OpenRouter'}.`);
-      return;
-    }
 
     this.showValidationBox('testing', 'Validando conexión...', `Enviando ping de prueba a ${model}...`);
     if (this.btnAiValidateConn) this.btnAiValidateConn.disabled = true;
     if (this.btnAiValidateSave) this.btnAiValidateSave.disabled = true;
 
     try {
-      const res = await this.aiProviderService.validateConnection({ provider, apiKey, model });
+      const res = await this.aiProviderService.validateConnection({ provider, model });
       if (res.ok) {
         this.showValidationBox(
           'success',
@@ -3039,11 +3024,10 @@ export class UIManager {
           return;
         }
 
-        const ttl = this.syncTtlSelect ? Number(this.syncTtlSelect.value) : 12;
         this.btnSyncAuth.disabled = true;
         this.showSyncFeedback('info', 'Verificando credenciales...', 'Consultando servidor Vercel / local...');
 
-        const res = await this.githubSyncService.authenticate(pwd, ttl);
+        const res = await this.githubSyncService.authenticate(pwd);
         this.btnSyncAuth.disabled = false;
 
         if (res.success) {
@@ -3068,8 +3052,8 @@ export class UIManager {
 
     // Botón de Cerrar Sesión
     if (this.btnSyncLogout) {
-      this.btnSyncLogout.addEventListener('click', () => {
-        this.githubSyncService.logout();
+      this.btnSyncLogout.addEventListener('click', async () => {
+        if (!await this.githubSyncService.logout()) return;
         this.showSyncFeedback('info', 'Sesión cerrada', 'El acceso al repositorio requiere contraseña nuevamente.');
         setTimeout(() => this.hideSyncFeedback(), 2000);
       });
@@ -3217,6 +3201,7 @@ export class UIManager {
 
   handleWorkspaceFileImport(file) {
     if (!file) return;
+    if (file.size > 16 * 1024 * 1024) return this.showToast('El archivo supera 16 MiB.');
     const reader = new FileReader();
     reader.onload = (e) => {
       try {

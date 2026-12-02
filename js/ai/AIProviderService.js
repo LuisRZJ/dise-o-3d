@@ -1,7 +1,8 @@
+import { preferences } from '../io/BackupSchema.mjs';
 /**
  * Servicio de proveedores de Inteligencia Artificial para VOXEL Studio.
  * Soporta de manera independiente Google AI Studio (Gemini API) y OpenRouter.
- * Gestiona credenciales independientes, validación de modelos en vivo,
+ * Gestiona preferencias del editor, validación de modelos en el servidor,
  * llamadas estructuradas con herramientas (Function Calling) y gobernador
  * de límites de frecuencia (Rate Limiter / RPM / Enfriamiento).
  */
@@ -10,12 +11,10 @@ export const DEFAULT_AI_CONFIG = {
   activeProvider: 'google', // 'google' | 'openrouter'
   providers: {
     google: {
-      apiKey: '',
       model: 'gemini-2.5-flash',
       lastValidated: null
     },
     openrouter: {
-      apiKey: '',
       model: 'google/gemini-2.5-flash',
       lastValidated: null
     }
@@ -48,26 +47,15 @@ export class AIProviderService {
       }
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return JSON.parse(JSON.stringify(DEFAULT_AI_CONFIG));
-      const parsed = JSON.parse(raw);
-      return {
-        activeProvider: parsed.activeProvider || 'google',
-        providers: {
-          google: {
-            apiKey: parsed.providers?.google?.apiKey || '',
-            model: parsed.providers?.google?.model || 'gemini-2.5-flash',
-            lastValidated: parsed.providers?.google?.lastValidated || null
-          },
-          openrouter: {
-            apiKey: parsed.providers?.openrouter?.apiKey || '',
-            model: parsed.providers?.openrouter?.model || 'google/gemini-2.5-flash',
-            lastValidated: parsed.providers?.openrouter?.lastValidated || null
-          }
-        },
-        execution: {
-          ...DEFAULT_AI_CONFIG.execution,
-          ...(parsed.execution || {})
-        }
-      };
+      const stored = preferences(JSON.parse(raw));
+      const config = structuredClone(DEFAULT_AI_CONFIG);
+      if (stored) {
+        config.activeProvider = stored.activeProvider;
+        Object.assign(config.execution, stored.execution);
+        for (const name of Object.keys(config.providers)) Object.assign(config.providers[name],stored.providers[name]);
+      }
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(config));
+      return config;
     } catch (err) {
       console.warn('Error al cargar configuración de IA desde localStorage:', err);
       return JSON.parse(JSON.stringify(DEFAULT_AI_CONFIG));
@@ -77,9 +65,7 @@ export class AIProviderService {
   getConfig() {
     return {
       activeProvider: this.config.activeProvider,
-      googleApiKey: this.config.providers.google.apiKey,
       googleModel: this.config.providers.google.model,
-      openrouterApiKey: this.config.providers.openrouter.apiKey,
       openrouterModel: this.config.providers.openrouter.model,
       governor: {
         mode: this.config.execution.mode,
@@ -94,11 +80,9 @@ export class AIProviderService {
   }
 
   saveConfig(newConfig) {
-    if (newConfig.googleApiKey !== undefined || newConfig.openrouterApiKey !== undefined) {
+    if (newConfig.googleModel !== undefined || newConfig.openrouterModel !== undefined) {
       if (newConfig.activeProvider) this.config.activeProvider = newConfig.activeProvider;
-      if (newConfig.googleApiKey !== undefined) this.config.providers.google.apiKey = newConfig.googleApiKey;
       if (newConfig.googleModel !== undefined) this.config.providers.google.model = newConfig.googleModel;
-      if (newConfig.openrouterApiKey !== undefined) this.config.providers.openrouter.apiKey = newConfig.openrouterApiKey;
       if (newConfig.openrouterModel !== undefined) this.config.providers.openrouter.model = newConfig.openrouterModel;
       if (newConfig.governor) {
         this.config.execution = {
@@ -121,6 +105,7 @@ export class AIProviderService {
       };
     }
 
+    this.config = preferences(this.config);
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config));
@@ -136,100 +121,24 @@ export class AIProviderService {
     const p = this.config.activeProvider;
     return {
       provider: p,
-      apiKey: this.config.providers[p]?.apiKey || '',
       model: (this.config.providers[p]?.model || '').trim(),
       lastValidated: this.config.providers[p]?.lastValidated || null,
       execution: this.config.execution
     };
   }
 
-  /**
-   * Validación en vivo de la conexión con el proveedor y el modelo especificado.
-   * Soporta tanto validateConnection('google', key, model) como validateConnection({ provider, apiKey, model }).
-   */
-  async validateConnection(providerOrOptions, maybeApiKey, maybeModel) {
-    let provider = providerOrOptions;
-    let apiKey = maybeApiKey;
-    let model = maybeModel;
+  async validateConnection({provider,model}) {
+    const start = performance.now();
+    const payload = provider === 'google' ? { contents:[{role:'user',parts:[{text:'Responde OK.'}]}] }
+      : { messages:[{role:'user',content:'Responde OK.'}] };
+    const res = await this.request(provider,model,payload);
+    if (!res.ok) return {ok:false,error:(await res.json()).error};
+    return {ok:true,model,latencyMs:Math.round(performance.now()-start)};
+  }
 
-    if (typeof providerOrOptions === 'object' && providerOrOptions !== null) {
-      provider = providerOrOptions.provider;
-      apiKey = providerOrOptions.apiKey;
-      model = providerOrOptions.model;
-    }
-
-    const cleanKey = (apiKey || '').trim();
-    const cleanModel = (model || '').trim();
-
-    if (!cleanKey) {
-      return { ok: false, error: 'La clave de API no puede estar vacía.' };
-    }
-    if (!cleanModel) {
-      return { ok: false, error: 'El identificador del modelo no puede estar vacío.' };
-    }
-
-    const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
-
-    try {
-      if (provider === 'google') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: 'Hola, responde únicamente con la palabra OK.' }] }],
-            generationConfig: {
-              maxOutputTokens: 8,
-              temperature: 0.1
-            }
-          })
-        });
-
-        const latencyMs = Math.round(performance.now() - t0);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          const msg = errData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
-          return { ok: false, error: msg, status: res.status, latencyMs };
-        }
-
-        const data = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return { ok: true, latencyMs, text: text.trim(), model: cleanModel };
-      } else if (provider === 'openrouter') {
-        const url = 'https://openrouter.ai/api/v1/chat/completions';
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${cleanKey}`,
-            'HTTP-Referer': window.location.origin || 'http://localhost:4173',
-            'X-Title': 'VOXEL Studio 3D'
-          },
-          body: JSON.stringify({
-            model: cleanModel,
-            messages: [{ role: 'user', content: 'Ping. Responde únicamente con OK.' }],
-            max_tokens: 8,
-            temperature: 0.1
-          })
-        });
-
-        const latencyMs = Math.round(performance.now() - t0);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          const msg = errData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
-          return { ok: false, error: msg, status: res.status, latencyMs };
-        }
-
-        const data = await res.json();
-        const text = data?.choices?.[0]?.message?.content || '';
-        return { ok: true, latencyMs, text: text.trim(), model: cleanModel };
-      } else {
-        return { ok: false, error: `Proveedor desconocido: ${provider}` };
-      }
-    } catch (err) {
-      const latencyMs = Math.round(performance.now() - t0);
-      return { ok: false, error: `Error de conexión de red: ${err.message}`, latencyMs };
-    }
+  request(provider,model,payload,signal) {
+    return fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({provider,model,payload}),signal});
   }
 
   /**
@@ -297,9 +206,6 @@ export class AIProviderService {
    */
   async callModel({ systemPrompt, messages, tools, signal = null }) {
     const active = this.getActiveProviderConfig();
-    if (!active.apiKey) {
-      throw new Error(`No se ha configurado la clave de API para ${active.provider === 'google' ? 'Google AI Studio' : 'OpenRouter'}. Abre Ajustes API para configurarla.`);
-    }
     if (!active.model) {
       throw new Error(`No se ha definido el modelo para ${active.provider === 'google' ? 'Google AI Studio' : 'OpenRouter'}. Abre Ajustes API.`);
     }
@@ -314,7 +220,6 @@ export class AIProviderService {
       try {
         if (active.provider === 'google') {
           return await this.callGoogleAI({
-            apiKey: active.apiKey,
             model: active.model,
             systemPrompt,
             messages,
@@ -324,7 +229,6 @@ export class AIProviderService {
           });
         } else {
           return await this.callOpenRouter({
-            apiKey: active.apiKey,
             model: active.model,
             systemPrompt,
             messages,
@@ -355,8 +259,7 @@ export class AIProviderService {
   /**
    * Adaptador nativo para Google AI Studio / Gemini API
    */
-  async callGoogleAI({ apiKey, model, systemPrompt, messages, tools, temperature, signal }) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  async callGoogleAI({ model, systemPrompt, messages, tools, temperature, signal }) {
 
     // Convertir mensajes al formato contents de Gemini API asegurando alternancia estricta de roles ('user' y 'model')
     const contents = [];
@@ -466,26 +369,16 @@ export class AIProviderService {
       }
     };
 
-    let res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal
-    });
+    let res = await this.request('google',model,payload,signal);
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const errorMsg = errData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
+      const errorMsg = errData?.error?.message || errData?.error || `Error HTTP ${res.status}: ${res.statusText}`;
 
       // Si el modelo específico no soporta thinkingConfig, reintentar sin thinkingConfig
       if (res.status === 400 && payload.generationConfig?.thinkingConfig && (errorMsg.includes('thinkingConfig') || errorMsg.includes('unknown field'))) {
         delete payload.generationConfig.thinkingConfig;
-        res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal
-        });
+        res = await this.request('google',model,payload,signal);
         if (!res.ok) {
           const retryErrData = await res.json().catch(() => ({}));
           const retryMsg = retryErrData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
@@ -555,8 +448,7 @@ export class AIProviderService {
   /**
    * Adaptador nativo para OpenRouter API (OpenAI Tool-Calling Schema con soporte de razonamiento)
    */
-  async callOpenRouter({ apiKey, model, systemPrompt, messages, tools, temperature, signal }) {
-    const url = 'https://openrouter.ai/api/v1/chat/completions';
+  async callOpenRouter({ model, systemPrompt, messages, tools, temperature, signal }) {
 
     const formattedMessages = [
       { role: 'system', content: systemPrompt }
@@ -590,21 +482,11 @@ export class AIProviderService {
       include_reasoning: true
     };
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': window.location.origin || 'http://localhost:4173',
-        'X-Title': 'VOXEL Studio 3D'
-      },
-      body: JSON.stringify(payload),
-      signal
-    });
+    const res = await this.request('openrouter',model,payload,signal);
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const errorMsg = errData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
+      const errorMsg = errData?.error?.message || errData?.error || `Error HTTP ${res.status}: ${res.statusText}`;
       const err = new Error(`OpenRouter (${model}): ${errorMsg}`);
       err.status = res.status;
       throw err;

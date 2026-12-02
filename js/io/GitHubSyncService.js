@@ -1,3 +1,4 @@
+import { workspace } from './BackupSchema.mjs';
 /**
  * Servicio de Sincronización Inteligente y Respaldo en GitHub para VOXEL Studio.
  * 
@@ -6,7 +7,6 @@
  * 2. Deduplicación inteligente de plantillas iniciales.
  * 3. Detección en vivo de desincronización (Local vs Remoto).
  * 4. Respaldo automático debounced y manual de 1 clic.
- * 5. Cifrado simétrico de claves API de IA delegadas al backend Serverless.
  */
 
 import { computeProjectHash, PROJECT_TEMPLATES } from './StorageManager.js';
@@ -73,31 +73,12 @@ export class GitHubSyncService {
   }
 
   loadSession() {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const raw = localStorage.getItem(STORAGE_SYNC_SESSION_KEY);
-        if (raw) {
-          const s = JSON.parse(raw);
-          if (s.expiresAt && s.expiresAt > Math.floor(Date.now() / 1000)) {
-            return s;
-          }
-        }
-      }
-    } catch (e) {}
+    try { localStorage.removeItem(STORAGE_SYNC_SESSION_KEY); } catch {}
     return null;
   }
 
   saveSession(sessionData) {
     this.session = sessionData;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        if (sessionData) {
-          localStorage.setItem(STORAGE_SYNC_SESSION_KEY, JSON.stringify(sessionData));
-        } else {
-          localStorage.removeItem(STORAGE_SYNC_SESSION_KEY);
-        }
-      }
-    } catch (e) {}
     this.notifyState();
   }
 
@@ -134,7 +115,7 @@ export class GitHubSyncService {
     const payload = {
       status: this.status,
       serverConfigured: this.serverConfigured,
-      authenticated: Boolean(this.session && this.session.token),
+      authenticated: this.isAuthenticated(),
       repoName: this.repoName,
       branch: this.branch,
       config: this.config,
@@ -180,20 +161,16 @@ export class GitHubSyncService {
   }
 
   isAuthenticated() {
-    if (!this.session || !this.session.token) return false;
+    if (!this.session) return false;
     const nowSec = Math.floor(Date.now() / 1000);
     return this.session.expiresAt > nowSec;
   }
 
   async checkServerStatus() {
     try {
-      const headers = {};
-      if (this.isAuthenticated()) {
-        headers['Authorization'] = `Bearer ${this.session.token}`;
-      }
-      const res = await fetch('/api/sync?action=status', { headers });
+      const res = await fetch('/api/sync?action=status');
       const data = await res.json();
-
+      this.session = data.authenticated ? {expiresAt:data.tokenExp} : null;
       this.serverConfigured = Boolean(data.serverConfigured);
       this.repoName = data.repo || null;
       this.branch = data.branch || 'main';
@@ -217,20 +194,17 @@ export class GitHubSyncService {
     this.notifyState();
   }
 
-  async authenticate(password, ttlHours = null) {
-    const finalTtl = ttlHours || this.config.sessionTtlHours || 12;
+  async authenticate(password) {
     this.status = 'syncing';
     this.lastError = null;
     this.notifyState();
 
     try {
-      const res = await fetch('/api/sync', {
+      const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'auth',
-          password: password.trim(),
-          ttlHours: finalTtl
+          password
         })
       });
 
@@ -243,7 +217,6 @@ export class GitHubSyncService {
       }
 
       this.saveSession({
-        token: data.token,
         expiresAt: data.expiresAt,
         repo: data.repo,
         branch: data.branch
@@ -263,11 +236,16 @@ export class GitHubSyncService {
     }
   }
 
-  logout() {
+  async logout() {
+    try {
+      const res = await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});
+      if (!res.ok) throw new Error();
+    } catch { this.onToast('No se pudo cerrar la sesión. Intenta nuevamente.'); return; }
     this.saveSession(null);
     this.status = this.serverConfigured ? 'locked' : 'unconfigured';
     this.onToast('Sesión de sincronización cerrada.');
     this.notifyState();
+    return true;
   }
 
   computeLocalManifestHash() {
@@ -304,9 +282,7 @@ export class GitHubSyncService {
   async checkRemoteHead() {
     if (!this.isAuthenticated()) return;
     try {
-      const res = await fetch('/api/sync?action=head', {
-        headers: { 'Authorization': `Bearer ${this.session.token}` }
-      });
+      const res = await fetch('/api/sync?action=head');
       if (res.status === 401) {
         this.saveSession(null);
         this.status = 'locked';
@@ -363,7 +339,6 @@ export class GitHubSyncService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.session.token}`
         },
         body: JSON.stringify({ action: 'pull' })
       });
@@ -428,11 +403,10 @@ export class GitHubSyncService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.session.token}`
         },
         body: JSON.stringify({
           action: 'push',
-          bundle: updatedBundle,
+          bundle: workspace(updatedBundle),
           lastSha: remoteSha,
           commitMessage: isAuto
             ? `VOXEL Studio: Autoguardado integrado [${mergeResult.summary}]`
@@ -605,16 +579,10 @@ export class GitHubSyncService {
         activeProvider: cur.activeProvider || rem.activeProvider || 'google',
         providers: {
           google: {
-            apiKey: (rem.providers?.google?.apiKey && rem.providers.google.apiKey.trim())
-              ? rem.providers.google.apiKey.trim()
-              : (cur.providers?.google?.apiKey || ''),
             model: rem.providers?.google?.model || cur.providers?.google?.model || 'gemini-2.5-flash',
             lastValidated: rem.providers?.google?.lastValidated || cur.providers?.google?.lastValidated || null
           },
           openrouter: {
-            apiKey: (rem.providers?.openrouter?.apiKey && rem.providers.openrouter.apiKey.trim())
-              ? rem.providers.openrouter.apiKey.trim()
-              : (cur.providers?.openrouter?.apiKey || ''),
             model: rem.providers?.openrouter?.model || cur.providers?.openrouter?.model || 'google/gemini-2.5-flash',
             lastValidated: rem.providers?.openrouter?.lastValidated || cur.providers?.openrouter?.lastValidated || null
           }

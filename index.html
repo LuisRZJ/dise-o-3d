@@ -1223,25 +1223,9 @@
 
         <!-- Panel Google AI Studio -->
         <div id="ai-tab-panel-google" class="ai-provider-panel">
-          <div class="ai-field-group">
-            <label for="ai-google-api-key" class="ai-field-label">
-              <span>Google AI Studio API Key</span>
-              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="ai-hint-link">Obtener clave gratuita ↗</a>
-            </label>
-            <div class="ai-input-with-action">
-              <input type="password" id="ai-google-api-key" placeholder="AIzaSy..." class="ai-text-input" autocomplete="off" />
-              <button type="button" class="btn-toggle-visibility" data-target="ai-google-api-key" title="Mostrar u ocultar clave">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-              </button>
-            </div>
-            <p class="ai-field-desc">Se almacena de forma local en tu navegador (LocalStorage).</p>
-          </div>
 
           <div class="ai-field-group">
-            <label for="ai-google-model" class="ai-field-label">Modelo de IA (identificador libre)</label>
+            <label for="ai-google-model" class="ai-field-label">Modelo autorizado</label>
             <input type="text" id="ai-google-model" placeholder="gemini-2.5-flash" class="ai-text-input" />
             <div class="ai-model-chips">
               <span class="chips-label">Sugeridos:</span>
@@ -1254,25 +1238,9 @@
 
         <!-- Panel OpenRouter -->
         <div id="ai-tab-panel-openrouter" class="ai-provider-panel hidden">
-          <div class="ai-field-group">
-            <label for="ai-openrouter-api-key" class="ai-field-label">
-              <span>OpenRouter API Key</span>
-              <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="ai-hint-link">Obtener clave de OpenRouter ↗</a>
-            </label>
-            <div class="ai-input-with-action">
-              <input type="password" id="ai-openrouter-api-key" placeholder="sk-or-v1-..." class="ai-text-input" autocomplete="off" />
-              <button type="button" class="btn-toggle-visibility" data-target="ai-openrouter-api-key" title="Mostrar u ocultar clave">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-              </button>
-            </div>
-            <p class="ai-field-desc">Se almacena de forma local en tu navegador (LocalStorage).</p>
-          </div>
 
           <div class="ai-field-group">
-            <label for="ai-openrouter-model" class="ai-field-label">Modelo de IA (identificador libre)</label>
+            <label for="ai-openrouter-model" class="ai-field-label">Modelo autorizado</label>
             <input type="text" id="ai-openrouter-model" placeholder="google/gemini-2.5-flash" class="ai-text-input" />
             <div class="ai-model-chips">
               <span class="chips-label">Sugeridos:</span>
@@ -1422,15 +1390,7 @@
             </div>
 
             <div class="sync-auth-options-row">
-              <div class="sync-ttl-wrap">
-                <label for="sync-ttl-select" class="sync-field-micro">Recordar sesión:</label>
-                <select id="sync-ttl-select" class="sync-select-sm">
-                  <option value="2">2 Horas</option>
-                  <option value="12" selected>12 Horas</option>
-                  <option value="24">24 Horas</option>
-                  <option value="168">7 Días</option>
-                </select>
-              </div>
+              <span>Sesión de 12 horas</span>
 
               <div class="sync-auth-btns">
                 <button type="button" id="btn-sync-auth" class="btn btn-accent btn-sm">
@@ -1517,7 +1477,7 @@
             <div class="governor-item full-width">
               <label class="toggle-pill">
                 <input type="checkbox" id="sync-opt-ai-config" checked />
-                <span>Respaldar configuración de IA (Claves API cifradas automáticamente con AES-256-GCM)</span>
+                <span>Respaldar preferencias de IA</span>
               </label>
             </div>
 

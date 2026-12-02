@@ -1,3 +1,4 @@
+import { workspace, project as cleanProject } from './BackupSchema.mjs';
 import { DEFAULT_PALETTE, MATERIAL_PRESETS } from '../core/VoxelStore.js';
 import { VS1Codec } from './VS1Codec.js';
 import { RBXMXCodec } from './RBXMXCodec.js';
@@ -536,7 +537,7 @@ export class StorageManager {
    * Genera el paquete completo del espacio de trabajo con todos los proyectos de la biblioteca.
    */
   exportWorkspaceBundle(extraMeta = {}) {
-    return {
+    return workspace({
       schemaVersion: 1,
       app: 'VOXEL Studio',
       exportedAt: new Date().toISOString(),
@@ -552,7 +553,7 @@ export class StorageManager {
         voxels: p.voxels || []
       })),
       ...extraMeta
-    };
+    });
   }
 
   /**
@@ -585,6 +586,7 @@ export class StorageManager {
       throw new Error('El archivo no contiene un espacio de trabajo válido.');
     }
 
+    bundle = workspace(Array.isArray(bundle.projects) ? bundle : {projects:[{...bundle,id:bundle.id || this.generateId(),name:bundle.name || "Proyecto importado"}]});
     const effectiveSync = syncService || this.syncService || null;
 
     // Si viene a través del servicio de sincronización inteligente, usar su algoritmo de fusión
@@ -669,6 +671,7 @@ export class StorageManager {
 
   importFile(file, onLoaded) {
     if (!file) return;
+    if (file.size > 16 * 1024 * 1024) return this.onToast('El archivo supera 16 MiB.');
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
@@ -693,6 +696,7 @@ export class StorageManager {
           }
         }
 
+        doc = cleanProject(doc);
         const rawName = doc.name || file.name.replace(/\.(json|vs1|txt)$/i, '') || 'Proyecto Importado';
         const uniqueName = this.getUniqueProjectName(rawName);
         const now = new Date().toISOString();

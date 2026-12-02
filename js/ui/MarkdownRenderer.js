@@ -1,3 +1,4 @@
+import DOMPurify from '../vendor/dompurify/purify.mjs';
 /**
  * Motor de renderizado Markdown seguro para el panel de chat con IA de VOXEL Studio.
  * Soporta tablas GFM completas, bloques de código en monospacio, listas, citas,
@@ -63,13 +64,13 @@ export class MarkdownRenderer {
           gfm: true,
           breaks: true
         });
-        return this.postProcessTablesAndCode(this.sanitizeHtml(html));
+        return this.sanitizeHtml(this.postProcessTablesAndCode(html));
       } catch (e) {
         // Fallback al parser nativo si marked arroja algún error
       }
     }
 
-    return this.nativeRender(rawMarkdown);
+    return this.sanitizeHtml(this.nativeRender(rawMarkdown));
   }
 
   /**
@@ -377,9 +378,12 @@ export class MarkdownRenderer {
    * Limpia etiquetas potencialmente peligrosas si provienen de marked
    */
   static sanitizeHtml(html) {
-    if (!html) return '';
-    return html
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/\bon\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '');
+    return DOMPurify.sanitize(html, {
+      ALLOWED_TAGS:['a','p','br','hr','div','span','strong','em','del','b','i','ul','ol','li','blockquote','pre','code','h1','h2','h3','h4','h5','h6','table','thead','tbody','tr','th','td'],
+      ALLOWED_ATTR:['class','href','title'],
+      ALLOWED_URI_REGEXP:new RegExp("^https?://","i"),
+      ALLOW_DATA_ATTR:false,
+      ALLOW_ARIA_ATTR:false
+    });
   }
 }

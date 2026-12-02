@@ -27,68 +27,23 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-// Cargar controlador serverless de sincronización con GitHub
-let syncHandler = null;
-try {
-  syncHandler = require('./api/sync.js');
-} catch (e) {
-  console.warn('Módulo api/sync.js no cargado:', e.message);
-}
+const {root,files} = require('./lib/public-files');
+const allowed = new Set(files.map(file => '/'+file));
+const handlers = new Map([['/api/login', require('./api/login')],['/api/sync',require('./api/sync')],['/api/ai',require('./api/ai')]]);
+const types = {'.html':'text/html','.css':'text/css','.js':'application/javascript','.mjs':'application/javascript','.svg':'image/svg+xml'};
+const headers = Object.fromEntries(require('./vercel.json').headers[0].headers.map(h => [h.key,h.value]));
 
-const PORT = 4173;
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon'
-};
-
-const server = http.createServer((req, res) => {
-  let urlPath = req.url.split('?')[0];
-
-  // Enrutar llamadas a la API Serverless
-  if (urlPath === '/api/sync' || urlPath.startsWith('/api/sync/')) {
-    if (typeof syncHandler === 'function') {
-      syncHandler(req, res);
-      return;
-    } else {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Controlador de sincronización no disponible.' }));
-      return;
-    }
+http.createServer((req,res) => {
+  const pathname = req.url.split('?')[0];
+  if (handlers.has(pathname)) return handlers.get(pathname)(req,res);
+  const file = pathname === '/' ? '/index.html' : pathname;
+  if (!allowed.has(file) || !['GET','HEAD'].includes(req.method)) {
+    res.writeHead(404);
+    return res.end();
   }
-
-  if (urlPath === '/' || urlPath === '') {
-    urlPath = '/index.html';
-  }
-
-  let filePath = path.join(process.cwd(), urlPath);
-
-  if (!fs.existsSync(filePath) && urlPath === '/favicon.ico') {
-    filePath = path.join(process.cwd(), 'favicon.svg');
-  }
-
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('404 No Encontrado');
-      return;
-    }
-
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME[ext] || 'application/octet-stream';
-
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
-    });
-    res.end(data);
+  fs.readFile(path.join(root,file),(err,data) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    res.writeHead(200,{...headers,'Content-Type':(types[path.extname(file)] || 'text/plain')+'; charset=utf-8','Cache-Control':'no-store'});
+    res.end(req.method === 'HEAD' ? undefined : data);
   });
-});
-
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Servidor HTTP activo en http://localhost:${PORT}`);
-});
+}).listen(4173,'127.0.0.1',() => console.log('VOXEL Studio en http://localhost:4173'));
