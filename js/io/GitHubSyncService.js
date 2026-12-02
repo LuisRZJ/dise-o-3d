@@ -1,4 +1,5 @@
 import { workspace } from './BackupSchema.mjs';
+import { GEMINI_MODELS } from '../ai/ModelCatalog.mjs';
 /**
  * Servicio de Sincronización Inteligente y Respaldo en GitHub para VOXEL Studio.
  * 
@@ -580,7 +581,7 @@ export class GitHubSyncService {
         activeProvider: cur.activeProvider || rem.activeProvider || 'google',
         providers: {
           google: {
-            model: rem.providers?.google?.model || cur.providers?.google?.model || 'gemini-2.5-flash',
+            model: [rem.providers?.google?.model, cur.providers?.google?.model].find(model => GEMINI_MODELS.includes(model)) || GEMINI_MODELS[0],
             lastValidated: rem.providers?.google?.lastValidated || cur.providers?.google?.lastValidated || null
           },
           openrouter: {

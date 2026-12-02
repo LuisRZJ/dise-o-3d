@@ -318,7 +318,9 @@ ${sceneContext}`;
           const assistantTurnMsg = {
             role: 'assistant',
             content: response.text || '',
-            tool_calls: response.toolCalls
+            tool_calls: response.toolCalls,
+            geminiParts: response.geminiParts,
+            reasoning_details: response.reasoning_details
           };
           conversationHistory.push(assistantTurnMsg);
 

@@ -1,4 +1,5 @@
 import { preferences } from '../io/BackupSchema.mjs';
+import { GEMINI_MODELS } from './ModelCatalog.mjs';
 /**
  * Servicio de proveedores de Inteligencia Artificial para VOXEL Studio.
  * Soporta de manera independiente Google AI Studio (Gemini API) y OpenRouter.
@@ -11,7 +12,7 @@ export const DEFAULT_AI_CONFIG = {
   activeProvider: 'google', // 'google' | 'openrouter'
   providers: {
     google: {
-      model: 'gemini-2.5-flash',
+      model: GEMINI_MODELS[0],
       lastValidated: null
     },
     openrouter: {
@@ -54,6 +55,7 @@ export class AIProviderService {
         Object.assign(config.execution, stored.execution);
         for (const name of Object.keys(config.providers)) Object.assign(config.providers[name],stored.providers[name]);
       }
+      if (!GEMINI_MODELS.includes(config.providers.google.model)) config.providers.google.model = GEMINI_MODELS[0];
       localStorage.setItem(STORAGE_KEY,JSON.stringify(config));
       return config;
     } catch (err) {
@@ -106,6 +108,7 @@ export class AIProviderService {
     }
 
     this.config = preferences(this.config);
+    if (!GEMINI_MODELS.includes(this.config.providers.google.model)) this.config.providers.google.model = GEMINI_MODELS[0];
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config));
@@ -263,6 +266,7 @@ export class AIProviderService {
 
     // Convertir mensajes al formato contents de Gemini API asegurando alternancia estricta de roles ('user' y 'model')
     const contents = [];
+    const providerCallIds = new Set();
 
     for (const msg of messages) {
       if (msg.role === 'user') {
@@ -277,6 +281,13 @@ export class AIProviderService {
           });
         }
       } else if (msg.role === 'assistant') {
+        if (Array.isArray(msg.geminiParts)) {
+          for (const part of msg.geminiParts) {
+            if (part.functionCall?.id) providerCallIds.add(part.functionCall.id);
+          }
+          contents.push({ role: 'model', parts: msg.geminiParts });
+          continue;
+        }
         const parts = [];
         if (msg.content) {
           parts.push({ text: msg.content });
@@ -323,6 +334,7 @@ export class AIProviderService {
         const functionResponsePart = {
           functionResponse: {
             name: msg.name,
+            ...(providerCallIds.has(msg.tool_call_id) ? { id: msg.tool_call_id } : {}),
             response: {
               result: parsed
             }
@@ -417,7 +429,7 @@ export class AIProviderService {
       }
       if (part.functionCall) {
         toolCalls.push({
-          id: 'call_' + Math.random().toString(36).substr(2, 9),
+          id: part.functionCall.id || 'call_' + Math.random().toString(36).slice(2, 11),
           type: 'function',
           function: {
             name: part.functionCall.name,
@@ -436,6 +448,7 @@ export class AIProviderService {
       text: textContent,
       thoughts: thoughtsText.trim(),
       toolCalls,
+      ...(toolCalls.length > 0 ? { geminiParts: parts } : {}),
       finishReason: candidate?.finishReason || 'STOP',
       usage: {
         inputTokens,
@@ -462,6 +475,7 @@ export class AIProviderService {
         if (m.tool_calls && m.tool_calls.length > 0) {
           item.tool_calls = m.tool_calls;
         }
+        if (Array.isArray(m.reasoning_details)) item.reasoning_details = m.reasoning_details;
         formattedMessages.push(item);
       } else if (m.role === 'tool') {
         formattedMessages.push({
@@ -536,6 +550,7 @@ export class AIProviderService {
       text: textContent,
       thoughts: thoughtsText.trim(),
       toolCalls,
+      ...(Array.isArray(message.reasoning_details) ? { reasoning_details: message.reasoning_details } : {}),
       finishReason: choice?.finish_reason || 'stop',
       usage: {
         inputTokens,

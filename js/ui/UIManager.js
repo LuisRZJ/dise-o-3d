@@ -1,6 +1,7 @@
 import { MATERIAL_PRESETS, SHAPE_PRESETS, SHAPE_TYPES } from '../core/VoxelStore.js';
 import { TOOL_METADATA } from '../tools/ToolController.js';
 import { AIProviderService } from '../ai/AIProviderService.js';
+import { GEMINI_MODELS } from '../ai/ModelCatalog.mjs';
 import { AIAgentController } from '../ai/AIAgentController.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 import { VS1Codec } from '../io/VS1Codec.js';
@@ -2885,7 +2886,7 @@ export class UIManager {
 
     this.selectAISettingsProvider(config.activeProvider || 'google');
 
-    if (this.aiGoogleModel) this.aiGoogleModel.value = config.googleModel || 'gemini-2.5-flash';
+    if (this.aiGoogleModel) this.aiGoogleModel.value = config.googleModel || GEMINI_MODELS[0];
     if (this.aiOpenrouterModel) this.aiOpenrouterModel.value = config.openrouterModel || 'google/gemini-2.5-flash';
 
     if (this.aiGovMode) this.aiGovMode.value = config.governor.mode || 'multistep';
@@ -2910,7 +2911,7 @@ export class UIManager {
 
   saveAISettingsFromForm() {
     const activeProvider = this._modalActiveProvider || 'google';
-    const googleModel = (this.aiGoogleModel?.value || '').trim() || 'gemini-2.5-flash';
+    const googleModel = this.aiGoogleModel?.value || GEMINI_MODELS[0];
     const openrouterModel = (this.aiOpenrouterModel?.value || '').trim() || 'google/gemini-2.5-flash';
 
     const governor = {

@@ -8,24 +8,18 @@ const {
   handleError,
 } = require("../lib/security");
 
-const models = {
-  google: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
-  openrouter: [
-    "google/gemini-2.5-flash",
-    "anthropic/claude-3.7-sonnet",
-    "openai/gpt-4o",
-    "meta-llama/llama-3.3-70b-instruct",
-  ],
-};
+const { GEMINI_MODELS, isOpenRouterModel } = require("../js/ai/ModelCatalog.mjs");
 module.exports = async function ai(req, res) {
   try {
     if (req.method !== "POST") fail(405, "Método no permitido.");
     checkOrigin(req);
     if (!session(req)) fail(401, "Desbloquea la sesión de propietario.");
     const { provider, model, payload } = await body(req, 256 * 1024);
-    if (!Object.hasOwn(models, provider) || !models[provider].includes(model))
-      fail(400, "Modelo no permitido.");
     const google = provider === "google";
+    if (google && !GEMINI_MODELS.includes(model))
+      fail(400, "Elige un modelo Gemini disponible en Ajustes de IA.");
+    if (!google && (provider !== "openrouter" || !isOpenRouterModel(model)))
+      fail(400, "Usa un identificador de OpenRouter con el formato autor/modelo.");
     const key = google
       ? process.env.GEMINI_API_KEY
       : process.env.OPENROUTER_API_KEY;
@@ -127,6 +121,15 @@ module.exports = async function ai(req, res) {
     if (!response.ok) {
       if (google && response.status === 400 && googleConfig.thinkingConfig)
         fail(400, "Modelo incompatible con thinkingConfig.");
+      if (!google && response.status === 404)
+        fail(
+          404,
+          "OpenRouter no encontró un endpoint para ese modelo y esta solicitud. Para operar el editor, el modelo debe admitir herramientas.",
+        );
+      if (response.status === 401 || response.status === 403)
+        fail(502, "El proveedor rechazó la credencial o el acceso al modelo.");
+      if (response.status === 402)
+        fail(502, "El proveedor indicó que faltan créditos para este modelo.");
       fail(
         response.status === 429 ? 429 : 502,
         "El proveedor rechazó la solicitud.",

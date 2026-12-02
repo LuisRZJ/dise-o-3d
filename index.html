@@ -1225,14 +1225,11 @@
         <div id="ai-tab-panel-google" class="ai-provider-panel">
 
           <div class="ai-field-group">
-            <label for="ai-google-model" class="ai-field-label">Modelo autorizado</label>
-            <input type="text" id="ai-google-model" placeholder="gemini-2.5-flash" class="ai-text-input" />
-            <div class="ai-model-chips">
-              <span class="chips-label">Sugeridos:</span>
-              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.5-flash">gemini-2.5-flash</button>
-              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.5-pro">gemini-2.5-pro</button>
-              <button type="button" class="model-chip" data-target="ai-google-model" data-val="gemini-2.0-flash">gemini-2.0-flash</button>
-            </div>
+            <label for="ai-google-model" class="ai-field-label">Modelo Gemini</label>
+            <select id="ai-google-model" class="ai-text-input">
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite</option>
+            </select>
           </div>
         </div>
 
@@ -1240,10 +1237,12 @@
         <div id="ai-tab-panel-openrouter" class="ai-provider-panel hidden">
 
           <div class="ai-field-group">
-            <label for="ai-openrouter-model" class="ai-field-label">Modelo autorizado</label>
-            <input type="text" id="ai-openrouter-model" placeholder="google/gemini-2.5-flash" class="ai-text-input" />
+            <label for="ai-openrouter-model" class="ai-field-label">Identificador de OpenRouter</label>
+            <input type="text" id="ai-openrouter-model" placeholder="recursive/flint-v1.0:free" class="ai-text-input" maxlength="200" />
+            <p class="ai-field-desc">Pega el identificador del catálogo. Para editar el lienzo, el modelo debe admitir herramientas.</p>
             <div class="ai-model-chips">
               <span class="chips-label">Sugeridos:</span>
+              <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="recursive/flint-v1.0:free">Flint (gratis)</button>
               <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="google/gemini-2.5-flash">gemini-2.5-flash</button>
               <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="anthropic/claude-3.7-sonnet">claude-3.7-sonnet</button>
               <button type="button" class="model-chip" data-target="ai-openrouter-model" data-val="openai/gpt-4o">gpt-4o</button>

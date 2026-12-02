@@ -5,6 +5,8 @@ import { createServer } from "node:http";
 import login from "../api/login.js";
 import sync from "../api/sync.js";
 import ai from "../api/ai.js";
+import { AIProviderService } from "../js/ai/AIProviderService.js";
+import { GEMINI_MODELS } from "../js/ai/ModelCatalog.mjs";
 import { workspace } from "../js/io/BackupSchema.mjs";
 import { VS1Codec } from "../js/io/VS1Codec.js";
 import { RBXMXCodec } from "../js/io/RBXMXCodec.js";
@@ -125,20 +127,25 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
   );
   const google = {
     provider: "google",
-    model: "gemini-2.5-flash",
+    model: GEMINI_MODELS[0],
     payload: { contents: [{ role: "user", parts: [{ text: "hola" }] }] },
   };
   assert.equal(
     (
       await post("/api/ai", {
         provider: "openrouter",
-        model: "openai/gpt-4o",
+        model: "recursive/flint-v1.0:free",
         payload: { messages: [{ role: "user", content: "hola" }] },
       })
     ).status,
     200,
   );
-  for (let i = 0; i < 14; i++)
+  assert.equal(
+    (await post("/api/ai", { ...google, provider: "openrouter", model: "https://example.com" })).status,
+    400,
+  );
+  assert.equal((await post("/api/ai", { ...google, model: GEMINI_MODELS[1] })).status, 200);
+  for (let i = 0; i < 13; i++)
     assert.equal((await post("/api/ai", google)).status, 200);
   assert.equal((await post("/api/ai", google)).status, 429);
   assert.equal(providerCalls, 15);
@@ -155,4 +162,33 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
     (await post("/api/login", { password: "invalid-fixture" })).status,
     429,
   );
+});
+
+test("Gemini conserva la firma y el ID de la herramienta en el siguiente paso", async (t) => {
+  const service = new AIProviderService();
+  const signedParts = [
+    { text: "Inspección" },
+    { functionCall: { id: "call_from_provider", name: "inspect_scene", args: {} }, thoughtSignature: "firma-de-prueba" },
+  ];
+  const request = t.mock.method(service, "request", async () =>
+    Response.json({ candidates: [{ content: { parts: signedParts } }] }),
+  );
+  const options = {
+    model: GEMINI_MODELS[0],
+    systemPrompt: "Editor 3D",
+    messages: [{ role: "user", content: "Cuenta las piezas" }],
+    tools: [],
+  };
+  const first = await service.callGoogleAI(options);
+  await service.callGoogleAI({
+    ...options,
+    messages: [
+      ...options.messages,
+      { role: "assistant", geminiParts: first.geminiParts, tool_calls: first.toolCalls },
+      { role: "tool", tool_call_id: first.toolCalls[0].id, name: "inspect_scene", content: '{"count":4}' },
+    ],
+  });
+  const contents = request.mock.calls[1].arguments[2].contents;
+  assert.deepEqual(contents[1].parts, signedParts);
+  assert.equal(contents[2].parts[0].functionResponse.id, "call_from_provider");
 });
