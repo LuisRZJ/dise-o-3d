@@ -95,6 +95,16 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
       if (request.model === "test/no-tools") {
         return Response.json({ error: { message: "No endpoints found that support tool use" } }, { status: 404 });
       }
+      if (request.model === "test/limit") {
+        return Response.json({ error: { message: "Rate limit exceeded" } }, { status: 429, headers: { "Retry-After": "17" } });
+      }
+      if (request.model === "test/daily") {
+        return Response.json({ error: { message: "Daily limit exceeded" } }, { status: 429 });
+      }
+      if (request.model === "test/embedded") {
+        return Response.json({ choices: [{ finish_reason: "error", error: { code: 429 } }] });
+      }
+      return Response.json({ choices: [{ message: { content: "OK" } }] });
     } else {
       assert.equal(new URL(url).hostname, "generativelanguage.googleapis.com");
       assert.equal(options.headers["x-goog-api-key"], "google-fixture");
@@ -216,9 +226,21 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
   assert.match((await policy.json()).error, /política de datos/);
   const noTools = await post("/api/ai", { ...chat, model: "test/no-tools", payload: { messages: chat.payload.messages, tools: vision.payload.tools } });
   assert.match((await noTools.json()).error, /herramientas del editor/);
+  const quotaPayload = { messages: chat.payload.messages };
+  const limited = await post("/api/ai", { ...chat, model: "test/limit", payload: quotaPayload });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("Retry-After"), "17");
+  assert.equal((await limited.json()).code, "OPENROUTER_RATE_LIMIT");
+  const daily = await post("/api/ai", { ...chat, model: "test/daily", payload: quotaPayload });
+  assert.equal((await daily.json()).retryable, false);
+  const embedded = await post("/api/ai", { ...chat, model: "test/embedded", payload: quotaPayload });
+  assert.equal(embedded.status, 429);
   for (let i = providerCalls; i < 15; i++)
     assert.equal((await post("/api/ai", google)).status, 200);
-  assert.equal((await post("/api/ai", google)).status, 429);
+  const siteLimit = await post("/api/ai", google);
+  assert.equal(siteLimit.status, 429);
+  assert.ok(Number(siteLimit.headers.get("Retry-After")) > 0);
+  assert.equal((await siteLimit.json()).code, "SITE_RATE_LIMIT");
   assert.equal(providerCalls, 15);
   assert.match(
     (await post("/api/sync", { action: "logout" })).headers.get("set-cookie"),
@@ -233,6 +255,26 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
     (await post("/api/login", { password: "invalid-fixture" })).status,
     429,
   );
+});
+
+test("OpenRouter espera el intervalo indicado y no reintenta una cuota diaria", async (t) => {
+  const client = new AIProviderService();
+  client.saveConfig({ activeProvider: 'openrouter', openrouterModel: 'google/gemma-4-31b-it:free', governor: { rpm: 4 } });
+  assert.equal(client.config.execution.maxRequestsPerMinute, 4);
+  const wait = t.mock.method(client, 'waitForRateLimit', async () => {});
+  const replies = [
+    Response.json({ error: 'Límite temporal', code: 'OPENROUTER_RATE_LIMIT' }, { status: 429, headers: { 'Retry-After': '17' } }),
+    Response.json({ choices: [{ message: { content: 'Listo' } }] }),
+    Response.json({ error: 'Cuota diaria de OpenRouter', code: 'OPENROUTER_RATE_LIMIT', retryable: false }, { status: 429 }),
+  ];
+  const request = t.mock.method(client, 'request', async () => replies.shift());
+  const args = { systemPrompt: 'Editor', messages: [{ role: 'user', content: 'Hola' }], tools: [] };
+  assert.equal((await client.callModel(args)).text, 'Listo');
+  assert.equal(wait.mock.calls[0].arguments[0], 17_000);
+  assert.equal(wait.mock.calls[0].arguments[2], 'OpenRouter');
+  await assert.rejects(client.callModel(args), /Cuota diaria/);
+  assert.equal(wait.mock.calls.length, 1);
+  assert.equal(request.mock.calls.length, 3);
 });
 
 test("Gemini conserva la firma y el ID de la herramienta en el siguiente paso", async (t) => {

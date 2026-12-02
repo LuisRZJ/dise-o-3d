@@ -22,7 +22,7 @@ export const DEFAULT_AI_CONFIG = {
   },
   execution: {
     mode: 'agent',            // 'agent' (Multi-paso) | 'single' (1 llamada por mensaje)
-    maxIterations: 4,         // Máximo de iteraciones de herramientas por turno (1 a 10)
+    maxIterations: 4,         // Máximo de iteraciones de herramientas por turno (1 a 25)
     maxRequestsPerMinute: 15, // Límite de peticiones por minuto (RPM)
     minDelayMs: 1200,         // Tiempo mínimo de enfriamiento entre llamadas (ms)
     autoRetry429: true,       // Reintento automático con retroceso ante error HTTP 429
@@ -39,6 +39,34 @@ export function openRouterChatModelError(model) {
     return `La variante :batch es asíncrona. Para este chat usa ${model.slice(0, -6)}.`;
   }
   return '';
+}
+
+function normalizeRate(execution) {
+  const rpm = Number(execution.rpm ?? execution.maxRequestsPerMinute);
+  execution.maxRequestsPerMinute = Number.isFinite(rpm) ? Math.min(15, Math.max(1, Math.floor(rpm))) : 15;
+  delete execution.rpm;
+}
+
+function requestError(response, label, body) {
+  const limited = response.status === 429;
+  const retryHeader = response.headers.get('Retry-After');
+  const headerSeconds = retryHeader && /^\d+$/.test(retryHeader)
+    ? Number(retryHeader)
+    : Math.ceil((Date.parse(retryHeader) - Date.now()) / 1000);
+  const seconds = body?.retryAfterSeconds ?? headerSeconds;
+  const retryAfterSeconds = Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+  const description = typeof body?.error === 'string' ? body.error
+    : limited ? 'El sitio o su red limitó temporalmente las solicitudes.'
+    : `Error HTTP ${response.status}.`;
+  const wait = limited && retryAfterSeconds
+    ? ` Tiempo indicado para reintentar: ${retryAfterSeconds <= 60 ? `${retryAfterSeconds} s` : `${Math.ceil(retryAfterSeconds / 60)} min`}.`
+    : '';
+  return Object.assign(new Error((label ? `${label}: ` : '') + description + wait), {
+    status: response.status,
+    code: body?.code,
+    retryAfterSeconds,
+    retryable: body?.retryable !== false,
+  });
 }
 
 export class AIProviderService {
@@ -63,6 +91,7 @@ export class AIProviderService {
         Object.assign(config.execution, stored.execution);
         for (const name of Object.keys(config.providers)) Object.assign(config.providers[name],stored.providers[name]);
       }
+      normalizeRate(config.execution);
       if (!GEMINI_MODELS.includes(config.providers.google.model)) config.providers.google.model = GEMINI_MODELS[0];
       localStorage.setItem(STORAGE_KEY,JSON.stringify(config));
       return config;
@@ -80,7 +109,7 @@ export class AIProviderService {
       governor: {
         mode: this.config.execution.mode,
         maxIterations: this.config.execution.maxIterations,
-        rpm: this.config.execution.rpm,
+        rpm: this.config.execution.maxRequestsPerMinute,
         minDelayMs: this.config.execution.minDelayMs,
         slidingWindow: this.config.execution.slidingWindow,
         autoRetry429: this.config.execution.autoRetry429
@@ -116,6 +145,7 @@ export class AIProviderService {
     }
 
     this.config = preferences(this.config);
+    normalizeRate(this.config.execution);
     if (!GEMINI_MODELS.includes(this.config.providers.google.model)) this.config.providers.google.model = GEMINI_MODELS[0];
     try {
       if (typeof localStorage !== 'undefined') {
@@ -147,12 +177,14 @@ export class AIProviderService {
     const res = await this.request(provider,model,payload);
     if (!res.ok) {
       const error = await res.json().catch(() => null);
-      return {ok:false,error:error?.error || `La comprobación devolvió HTTP ${res.status}.`};
+      return {ok:false,error:requestError(res, '', error).message};
     }
     return {ok:true,model,latencyMs:Math.round(performance.now()-start)};
   }
 
-  request(provider,model,payload,signal) {
+  async request(provider,model,payload,signal) {
+    await this.throttleBeforeRequest(signal);
+    signal?.throwIfAborted();
     return fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({provider,model,payload}),signal});
   }
@@ -186,13 +218,7 @@ export class AIProviderService {
     }
 
     if (waitMs > 0) {
-      if (this.onRateLimitWait) {
-        this.onRateLimitWait(Math.ceil(waitMs / 1000));
-      }
-      await this.sleep(waitMs, signal);
-      if (this.onRateLimitWait) {
-        this.onRateLimitWait(0);
-      }
+      await this.waitForRateLimit(waitMs, signal, 'límite del editor');
     }
 
     const execTime = Date.now();
@@ -202,14 +228,26 @@ export class AIProviderService {
 
   sleep(ms, signal = null) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, ms);
-      if (signal) {
-        signal.addEventListener('abort', () => {
-          clearTimeout(timer);
-          reject(new DOMException('Operación cancelada por el usuario', 'AbortError'));
-        });
-      }
+      signal?.throwIfAborted();
+      const abort = () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', abort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', abort, { once: true });
     });
+  }
+
+  async waitForRateLimit(ms, signal, source) {
+    this.onRateLimitWait?.(Math.ceil(ms / 1000), source);
+    try {
+      await this.sleep(ms, signal);
+    } finally {
+      this.onRateLimitWait?.(0);
+    }
   }
 
   /**
@@ -225,9 +263,6 @@ export class AIProviderService {
     if (!active.model) {
       throw new Error(`No se ha definido el modelo para ${active.provider === 'google' ? 'Google AI Studio' : 'OpenRouter'}. Abre Ajustes API.`);
     }
-
-    // Aplicar gobernador de frecuencia
-    await this.throttleBeforeRequest(signal);
 
     const maxRetries = this.config.execution.autoRetry429 ? 2 : 0;
     let attempt = 0;
@@ -254,17 +289,13 @@ export class AIProviderService {
           });
         }
       } catch (err) {
-        const is429 = err.status === 429 || String(err.message).includes('429') || String(err.message).toLowerCase().includes('rate limit');
-        if (is429 && attempt < maxRetries) {
+        if (err.status === 429 && err.retryable && attempt < maxRetries && !(err.retryAfterSeconds > 60)) {
+          const backoffSeconds = err.retryAfterSeconds ??
+            (err.code === 'OPENROUTER_RATE_LIMIT' || err.code === 'GOOGLE_RATE_LIMIT' ? 10 * 2 ** attempt : 60);
+          const source = err.code === 'OPENROUTER_RATE_LIMIT' ? 'OpenRouter'
+            : err.code === 'GOOGLE_RATE_LIMIT' ? 'Google AI Studio' : 'límite del sitio';
           attempt++;
-          const backoffMs = 2500 * attempt;
-          if (this.onRateLimitWait) {
-            this.onRateLimitWait(Math.ceil(backoffMs / 1000));
-          }
-          await this.sleep(backoffMs, signal);
-          if (this.onRateLimitWait) {
-            this.onRateLimitWait(0);
-          }
+          await this.waitForRateLimit(backoffSeconds * 1000, signal, source);
           continue;
         }
         throw err;
@@ -405,24 +436,18 @@ export class AIProviderService {
     let res = await this.request('google',model,payload,signal);
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const errorMsg = errData?.error?.message || errData?.error || `Error HTTP ${res.status}: ${res.statusText}`;
+      const errData = await res.json().catch(() => null);
+      const errorMsg = typeof errData?.error === 'string' ? errData.error : '';
 
       // Si el modelo específico no soporta thinkingConfig, reintentar sin thinkingConfig
       if (res.status === 400 && payload.generationConfig?.thinkingConfig && (errorMsg.includes('thinkingConfig') || errorMsg.includes('unknown field'))) {
         delete payload.generationConfig.thinkingConfig;
         res = await this.request('google',model,payload,signal);
         if (!res.ok) {
-          const retryErrData = await res.json().catch(() => ({}));
-          const retryMsg = retryErrData?.error?.message || `Error HTTP ${res.status}: ${res.statusText}`;
-          const err = new Error(`Google AI Studio (${model}): ${retryMsg}`);
-          err.status = res.status;
-          throw err;
+          throw requestError(res, `Google AI Studio (${model})`, await res.json().catch(() => null));
         }
       } else {
-        const err = new Error(`Google AI Studio (${model}): ${errorMsg}`);
-        err.status = res.status;
-        throw err;
+        throw requestError(res, `Google AI Studio (${model})`, errData);
       }
     }
 
@@ -534,11 +559,7 @@ export class AIProviderService {
     const res = await this.request('openrouter',model,payload,signal);
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const errorMsg = errData?.error?.message || errData?.error || `Error HTTP ${res.status}: ${res.statusText}`;
-      const err = new Error(`OpenRouter (${model}): ${errorMsg}`);
-      err.status = res.status;
-      throw err;
+      throw requestError(res, `OpenRouter (${model})`, await res.json().catch(() => null));
     }
 
     const data = await res.json();

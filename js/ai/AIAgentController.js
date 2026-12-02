@@ -252,7 +252,7 @@ ${sceneContext}`;
 
     const execConfig = this.providerService.config.execution;
     const isSingleShot = execConfig.mode === 'single';
-    const maxIterations = isSingleShot ? 1 : Math.max(1, Math.min(10, execConfig.maxIterations || 4));
+    const maxIterations = isSingleShot ? 1 : Math.max(1, Math.min(25, execConfig.maxIterations || 4));
 
     const undoStackLenBefore = this.store.undoStack ? this.store.undoStack.length : 0;
 
@@ -325,6 +325,12 @@ ${sceneContext}`;
           if (callbacks.onChunk) {
             callbacks.onChunk(assistantMsg.content);
           }
+        }
+
+        if (!response.text && !response.toolCalls?.length && response.thoughts) {
+          throw new Error(['length', 'MAX_TOKENS'].includes(response.finishReason)
+            ? 'El modelo agotó su límite de salida durante el razonamiento.'
+            : 'El modelo terminó el razonamiento sin devolver una respuesta final.');
         }
 
         // Si el modelo solicitó invocar herramientas (Tool Calls)

@@ -13,6 +13,32 @@ const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const OPENROUTER_MODEL = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*(?::[a-z0-9][a-z0-9_.-]*)?$/i;
 const NO_TOOL_ENDPOINT = /support (?:tool use|tools)|tool calling|tool use is not supported/i;
 
+function providerRateLimit(response, errorData, google) {
+  const retryAfter = response.headers.get("Retry-After");
+  let waitSeconds = 0;
+  if (retryAfter) {
+    waitSeconds = /^\d+$/.test(retryAfter)
+      ? Number(retryAfter)
+      : Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000);
+  }
+  if (!google && response.headers.get("X-RateLimit-Remaining") === "0") {
+    const reset = Number(response.headers.get("X-RateLimit-Reset"));
+    if (reset > 0) {
+      const resetMs = reset < 1e12 ? reset * 1000 : reset;
+      waitSeconds = Math.max(waitSeconds || 0, Math.ceil((resetMs - Date.now()) / 1000));
+    }
+  }
+  const retryAfterSeconds = Number.isSafeInteger(waitSeconds) && waitSeconds > 0 ? waitSeconds : undefined;
+  const daily = !google && /daily|per[ -]day|day.limit/i.test(errorData?.message || "");
+  const provider = google ? "Google AI Studio" : "OpenRouter";
+  fail(429, daily ? "OpenRouter indicó que se agotó la cuota diaria de este modelo."
+    : `${provider} limitó temporalmente las solicitudes a este modelo.`, {
+    code: google ? "GOOGLE_RATE_LIMIT" : "OPENROUTER_RATE_LIMIT",
+    retryAfterSeconds,
+    retryable: !daily,
+  });
+}
+
 async function readRoutingError(response) {
   if (response.status !== 404) return "";
   const data = await response.json().catch(() => null);
@@ -125,6 +151,10 @@ module.exports = async function ai(req, res) {
       routingError = await readRoutingError(response);
     }
     if (!response.ok) {
+      if (response.status === 429) {
+        const data = await response.json().catch(() => null);
+        providerRateLimit(response, data?.error, google);
+      }
       if (google && response.status === 400 && googleConfig.thinkingConfig)
         fail(400, "Modelo incompatible con thinkingConfig.");
       if (!google && response.status === 404) {
@@ -143,11 +173,19 @@ module.exports = async function ai(req, res) {
       if (response.status === 402)
         fail(502, "El proveedor indicó que faltan créditos para este modelo.");
       fail(
-        response.status === 429 ? 429 : 502,
+        502,
         "El proveedor rechazó la solicitud.",
       );
     }
-    reply(res, 200, await response.json());
+    const result = await response.json();
+    if (!google) {
+      const embeddedError = result?.error || result?.choices?.[0]?.error;
+      if (Number(embeddedError?.code) === 429) providerRateLimit(response, embeddedError, google);
+      if (embeddedError || result?.choices?.[0]?.finish_reason === "error")
+        fail(502, "OpenRouter interrumpió la respuesta del modelo.");
+      if (!result?.choices?.[0]?.message) fail(502, "OpenRouter no devolvió una respuesta del modelo.");
+    }
+    reply(res, 200, result);
   } catch (error) {
     handleError(res, error);
   }

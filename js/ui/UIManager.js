@@ -2593,13 +2593,20 @@ export class UIManager {
     let totalSteps = config.governor?.maxIterations || 4;
     let isExecutingTool = false;
     let activeToolName = '';
+    let retryAt = 0;
+    let waitSource = '';
 
     const updateStatusUI = () => {
       const timerSpan = statusIndicatorEl.querySelector('.ai-status-timer');
       const phaseSpan = statusIndicatorEl.querySelector('.ai-status-phase-text');
       if (timerSpan) timerSpan.textContent = `(${elapsedSec}s)`;
 
-      if (isExecutingTool) {
+      if (retryAt) {
+        const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+        const text = `Esperando ${seconds} s · ${waitSource}`;
+        if (phaseSpan) phaseSpan.textContent = text;
+        this.setAIChatStatus('thinking', text);
+      } else if (isExecutingTool) {
         const text = `Ejecutando herramienta 3D: ${activeToolName}...`;
         if (phaseSpan) phaseSpan.textContent = text;
         this.setAIChatStatus('executing', `Paso ${currentStep}/${totalSteps}: ${activeToolName} (${elapsedSec}s)`);
@@ -2621,6 +2628,12 @@ export class UIManager {
       }
     };
 
+    const reportWait = (seconds, source) => {
+      retryAt = seconds ? Date.now() + seconds * 1000 : 0;
+      waitSource = source;
+      updateStatusUI();
+    };
+    this.aiProviderService.onRateLimitWait = reportWait;
     updateStatusUI();
 
     const heartbeatInterval = setInterval(() => {
@@ -2784,7 +2797,7 @@ export class UIManager {
       if (statusIndicatorEl && statusIndicatorEl.parentNode) {
         statusIndicatorEl.remove();
       }
-      this.setAIChatStatus('error', 'Error en ejecución');
+      this.setAIChatStatus('error', err.status === 429 ? 'Límite de solicitudes' : 'Error en ejecución');
       const errText = `Error: ${err.message || 'Fallo de comunicación con el modelo'}`;
       if (!bodyEl.textContent) {
         assistantMsg.dataset.rawText = errText;
@@ -2818,6 +2831,7 @@ export class UIManager {
       this.updateUserEditButtons();
     } finally {
       clearInterval(heartbeatInterval);
+      if (this.aiProviderService.onRateLimitWait === reportWait) this.aiProviderService.onRateLimitWait = null;
       if (statusIndicatorEl && statusIndicatorEl.parentNode) {
         statusIndicatorEl.remove();
       }
