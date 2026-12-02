@@ -428,7 +428,7 @@ export const AI_TOOLS_SCHEMA = [
           },
           sun_elevation_deg: {
             type: 'number',
-            description: 'Elevación solar en grados (5 a 85). Opcional.'
+            description: 'Elevación solar en grados (5 a 88). Opcional.'
           },
           sun_intensity: {
             type: 'number',
@@ -1370,45 +1370,25 @@ export class AIToolExecutor {
     const sm = this.sceneManager;
     const applied = {};
 
-    if (typeof args.sun_azimuth_deg === 'number') {
-      sm.updateSetting('sunAzimuth', args.sun_azimuth_deg);
-      applied.sunAzimuth = args.sun_azimuth_deg;
-    }
-    if (typeof args.sun_elevation_deg === 'number') {
-      sm.updateSetting('sunElevation', args.sun_elevation_deg);
-      applied.sunElevation = args.sun_elevation_deg;
-    }
-    if (typeof args.sun_intensity === 'number') {
-      sm.updateSetting('sunIntensity', args.sun_intensity);
-      applied.sunIntensity = args.sun_intensity;
-    }
-
-    if (typeof args.enable_shadows === 'boolean') {
-      sm.updateSetting('enableShadows', args.enable_shadows);
-      applied.enableShadows = args.enable_shadows;
-    }
-    if (typeof args.enable_bloom === 'boolean') {
-      sm.updateSetting('enableBloom', args.enable_bloom);
-      applied.enableBloom = args.enable_bloom;
-    }
-    if (typeof args.enable_ao === 'boolean') {
-      sm.updateSetting('enableAO', args.enable_ao);
-      this.meshBuilder.rebuild();
-      applied.enableAO = args.enable_ao;
-    }
-    if (typeof args.show_edges === 'boolean') {
-      sm.updateSetting('showEdges', args.show_edges);
-      this.meshBuilder.setShowEdges(args.show_edges);
-      applied.showEdges = args.show_edges;
-    }
-    if (typeof args.show_grid === 'boolean') {
-      sm.updateSetting('showGrid', args.show_grid);
-      applied.showGrid = args.show_grid;
-    }
-
     if (args.view_mode === 'render' || args.view_mode === 'model') {
-      sm.setViewMode(args.view_mode);
-      applied.viewMode = args.view_mode;
+      sm.setMode(args.view_mode);
+      applied.viewMode = sm.mode;
+    }
+
+    const settings = {
+      sunAzimuth: args.sun_azimuth_deg,
+      sunElevation: args.sun_elevation_deg,
+      sunIntensity: args.sun_intensity,
+      enableShadows: args.enable_shadows,
+      enableBloom: args.enable_bloom,
+      enableAO: args.enable_ao,
+      showEdges: args.show_edges,
+      showGrid: args.show_grid
+    };
+    for (const [key, value] of Object.entries(settings)) {
+      if (typeof value === 'boolean' || Number.isFinite(value)) {
+        applied[key] = sm.updateSetting(key, value);
+      }
     }
 
     if (args.camera_preset) {
@@ -1417,12 +1397,9 @@ export class AIToolExecutor {
       applied.cameraPreset = args.camera_preset;
     }
 
-    if (args.camera_projection === 'orthographic' && !sm.isOrthographic) {
-      sm.toggleProjection();
-      applied.projection = 'orthographic';
-    } else if (args.camera_projection === 'perspective' && sm.isOrthographic) {
-      sm.toggleProjection();
-      applied.projection = 'perspective';
+    if (args.camera_projection === 'orthographic' || args.camera_projection === 'perspective') {
+      const isOrthographic = sm.toggleProjection(args.camera_projection === 'orthographic');
+      applied.projection = isOrthographic ? 'orthographic' : 'perspective';
     }
 
     if (args.center_view === true) {

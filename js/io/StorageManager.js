@@ -607,15 +607,7 @@ export class StorageManager {
         effectiveSync.aiProviderService.saveConfig(res.mergedAiConfig);
       }
 
-      if (bundle.studioPreferences && effectiveSync.sceneManager) {
-        try {
-          const sp = bundle.studioPreferences;
-          if (sp.settings) Object.assign(effectiveSync.sceneManager.settings, sp.settings);
-          if (sp.cameraMode) effectiveSync.sceneManager.setCameraMode(sp.cameraMode);
-          if (sp.freeLookStyle) effectiveSync.sceneManager.setFreeLookStyle(sp.freeLookStyle);
-          if (typeof sp.isDarkTheme === 'boolean') effectiveSync.sceneManager.setTheme(sp.isDarkTheme);
-        } catch (e) {}
-      }
+      this.applyStudioPreferences(bundle.studioPreferences);
 
       return res.summary;
     }
@@ -650,15 +642,7 @@ export class StorageManager {
         localStorage.setItem('voxel_studio_ai_config_v1', JSON.stringify(bundle.aiConfig));
       } catch (e) {}
     }
-    if (bundle.studioPreferences && this.sceneManager) {
-      try {
-        const sp = bundle.studioPreferences;
-        if (sp.settings) Object.assign(this.sceneManager.settings, sp.settings);
-        if (sp.cameraMode) this.sceneManager.setCameraMode(sp.cameraMode);
-        if (sp.freeLookStyle) this.sceneManager.setFreeLookStyle(sp.freeLookStyle);
-        if (typeof sp.isDarkTheme === 'boolean') this.sceneManager.setTheme(sp.isDarkTheme);
-      } catch (e) {}
-    }
+    this.applyStudioPreferences(bundle.studioPreferences);
 
     this.persistLibrary();
     const active = this.getActiveProject() || this.projects[0];
@@ -667,6 +651,24 @@ export class StorageManager {
       this.applyProjectToScene(active, false, true);
     }
     return `+${added} proyectos importados, ${preserved} existentes preservados`;
+  }
+
+  applyStudioPreferences(preferences) {
+    const scene = this.sceneManager;
+    if (!scene || !preferences) return;
+
+    for (const [key, value] of Object.entries(preferences.settings || {})) {
+      scene.updateSetting(key, value);
+    }
+    if (preferences.cameraMode === 'orbit' || preferences.cameraMode === 'free') {
+      scene.setCameraNavMode(preferences.cameraMode);
+    }
+    if (preferences.freeLookStyle === 'pivot' || preferences.freeLookStyle === 'fps') {
+      scene.setFreeLookStyle(preferences.freeLookStyle);
+    }
+    if (typeof preferences.isDarkTheme === 'boolean') {
+      scene.setTheme?.(preferences.isDarkTheme);
+    }
   }
 
   importFile(file, onLoaded) {

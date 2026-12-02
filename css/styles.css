@@ -3117,6 +3117,43 @@ body.ai-panel-active .panel-tab-right:not(.is-collapsed) {
   flex: 1;
 }
 
+.ai-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-attachments li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.ai-attachments li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-attachment-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fg-primary);
+}
+
+.chat-msg-user > .ai-attachments {
+  margin-top: 5px;
+}
+
 /* Modal de Ajustes IA y Gobernador */
 .modal-card-md {
   max-width: 560px;

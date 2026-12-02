@@ -5,8 +5,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-export class SceneManager {
+const SUN_RANGES = {
+  sunAzimuth: [0, 360, 1],
+  sunElevation: [5, 88, 1],
+  sunIntensity: [0.2, 4, 10]
+};
+
+export class SceneManager extends EventTarget {
   constructor(canvas) {
+    super();
     this.canvas = canvas;
     this.bgColor = new THREE.Color('#FAF4E5');
     this.fgColor = new THREE.Color('#435155');
@@ -15,6 +22,9 @@ export class SceneManager {
     this.mode = 'model'; // 'model' | 'render'
     this.isOrthographic = false;
     this.cameraNavMode = 'orbit'; // 'orbit' | 'free'
+    this.frameRequest = null;
+    this.frameUpdate = null;
+    this.previousFrameTime = null;
 
     this.settings = {
       sunAzimuth: 45,
@@ -36,6 +46,16 @@ export class SceneManager {
     this.initSymmetryGuides();
     this.initPostProcessing();
     this.bindResize();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest);
+        this.frameRequest = null;
+        this.previousFrameTime = null;
+      } else {
+        this.requestRender();
+      }
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => this.requestRender(true));
   }
 
   initScene() {
@@ -48,13 +68,13 @@ export class SceneManager {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true
+      alpha: true
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.getViewportPixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -94,6 +114,7 @@ export class SceneManager {
     };
     this.controls.enablePan = false;
     this.controls.update();
+    this.controls.addEventListener('change', () => this.requestRender());
 
     this.raycastTargetsProvider = null;
     this.freeOrbitPivot = new THREE.Vector3(0, 4, 0);
@@ -142,13 +163,17 @@ export class SceneManager {
       startTime: performance.now(),
       duration: Math.max(80, durationMs)
     };
+    this.requestRender();
   }
 
   setFreeLookStyle(style) {
-    this.freeLookStyle = style === 'fps' ? 'fps' : 'pivot';
+    const nextStyle = style === 'fps' ? 'fps' : 'pivot';
+    if (nextStyle === this.freeLookStyle) return this.freeLookStyle;
+    this.freeLookStyle = nextStyle;
     if (this.freeLookStyle !== 'pivot') {
       this.pivotMarker.visible = false;
     }
+    this.notifyViewChange('freeLookStyle');
     return this.freeLookStyle;
   }
 
@@ -246,6 +271,7 @@ export class SceneManager {
       this.isPointerLocked = document.pointerLockElement === this.canvas;
       if (!this.isPointerLocked) {
         this.pivotMarker.visible = false;
+        this.requestRender();
       }
     });
 
@@ -260,6 +286,7 @@ export class SceneManager {
             this.freeOrbitPivot.copy(this.getPivotPointFromScreen(e.clientX, e.clientY));
             this.pivotMarker.position.copy(this.freeOrbitPivot);
             this.pivotMarker.visible = true;
+            this.requestRender();
           } else {
             this.pivotMarker.visible = false;
           }
@@ -296,7 +323,10 @@ export class SceneManager {
     window.addEventListener('pointerup', (e) => {
       if (e.button === 2) {
         isRightDragging = false;
-        this.pivotMarker.visible = false;
+        if (this.pivotMarker.visible) {
+          this.pivotMarker.visible = false;
+          this.requestRender();
+        }
       }
     });
   }
@@ -331,6 +361,7 @@ export class SceneManager {
       }
       this.controls.update();
     }
+    this.notifyViewChange('cameraNavMode');
     return this.cameraNavMode;
   }
 
@@ -571,6 +602,7 @@ export class SceneManager {
     this.symGuideY.visible = Boolean(symmetryState.y);
     this.symGuideY.position.y = symmetryState.centerY;
     this.symGuideZ.visible = Boolean(symmetryState.z);
+    this.requestRender();
   }
 
   initPostProcessing() {
@@ -602,6 +634,8 @@ export class SceneManager {
       this.gridGroup.visible = this.settings.showGrid;
       this.bloomPass.strength = this.settings.enableBloom ? 0.25 : 0;
     }
+    this.setRenderPixelRatio(this.getViewportPixelRatio());
+    this.notifyViewChange('mode');
   }
 
   toggleProjection(forceOrtho = null) {
@@ -633,6 +667,7 @@ export class SceneManager {
     this.controls.update();
     this.renderPass.camera = this.activeCamera;
 
+    this.notifyViewChange('isOrthographic');
     return this.isOrthographic;
   }
 
@@ -712,51 +747,70 @@ export class SceneManager {
     this.controls.update();
   }
 
+  notifyViewChange(key) {
+    this.dispatchEvent(new CustomEvent('viewchange', { detail: key }));
+    this.requestRender();
+  }
+
   updateSetting(key, value) {
+    if (!Object.hasOwn(this.settings, key)) return undefined;
+    const previous = this.settings[key];
+    if (typeof value !== typeof previous) return previous;
+    if (Object.hasOwn(SUN_RANGES, key)) {
+      if (!Number.isFinite(value)) return previous;
+      const [min, max, units] = SUN_RANGES[key];
+      value = Math.round(Math.max(min, Math.min(max, value)) * units) / units;
+    }
     this.settings[key] = value;
 
     if (key === 'sunAzimuth' || key === 'sunElevation' || key === 'sunIntensity' || key === 'enableShadows') {
       this.updateSunPosition();
+      if (key !== 'sunIntensity' && value !== previous) this.requestRender(true);
     }
     if (key === 'showGrid') {
-      this.gridGroup.visible = this.mode === 'model' ? Boolean(value) : Boolean(value);
+      this.gridGroup.visible = value;
     }
     if (key === 'enableBloom') {
       this.bloomPass.enabled = Boolean(value);
       this.bloomPass.strength = value ? (this.mode === 'render' ? 0.48 : 0.25) : 0;
     }
+    if (value !== previous || key === 'showGrid') this.notifyViewChange(key);
+    return value;
   }
 
   captureScreenshot(onBeforeCapture, onAfterCapture) {
     const prevGridVisible = this.helperGroup.visible;
     const prevBackground = this.scene.background;
     const prevFog = this.scene.fog;
+    const prevClearColor = this.renderer.getClearColor(new THREE.Color());
+    const prevClearAlpha = this.renderer.getClearAlpha();
+    const prevPixelRatio = this.renderer.getPixelRatio();
 
     this.helperGroup.visible = false;
-    if (onBeforeCapture) onBeforeCapture();
-
-    if (this.settings.transparentPng) {
-      this.scene.background = null;
-      this.scene.fog = null;
-      this.renderer.setClearColor(0x000000, 0);
+    try {
+      onBeforeCapture?.();
+      this.setRenderPixelRatio(Math.min(window.devicePixelRatio, 2));
+      if (this.settings.transparentPng) {
+        this.scene.background = null;
+        this.scene.fog = null;
+        this.renderer.setClearColor(0x000000, 0);
+        this.renderer.render(this.scene, this.activeCamera);
+      } else {
+        this.composer.render();
+      }
+      return this.canvas.toDataURL('image/png');
+    } finally {
+      this.scene.background = prevBackground;
+      this.scene.fog = prevFog;
+      this.helperGroup.visible = prevGridVisible;
+      this.renderer.setClearColor(prevClearColor, prevClearAlpha);
+      this.setRenderPixelRatio(prevPixelRatio);
+      try {
+        onAfterCapture?.();
+      } finally {
+        this.requestRender();
+      }
     }
-
-    // Renderizar fotograma limpio
-    if (this.settings.transparentPng) {
-      this.renderer.render(this.scene, this.activeCamera);
-    } else {
-      this.composer.render();
-    }
-
-    const dataUrl = this.canvas.toDataURL('image/png');
-
-    // Restaurar escena
-    this.scene.background = prevBackground;
-    this.scene.fog = prevFog;
-    this.helperGroup.visible = prevGridVisible;
-    if (onAfterCapture) onAfterCapture();
-
-    return dataUrl;
   }
 
   bindResize() {
@@ -775,7 +829,41 @@ export class SceneManager {
 
       this.renderer.setSize(width, height);
       this.composer.setSize(width, height);
+      this.setRenderPixelRatio(this.getViewportPixelRatio());
+      this.requestRender();
     });
+  }
+
+  getViewportPixelRatio() {
+    return Math.min(window.devicePixelRatio, this.mode === 'render' ? 2 : 1.5);
+  }
+
+  setRenderPixelRatio(ratio) {
+    if (this.renderer.getPixelRatio() === ratio) return;
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setPixelRatio(ratio);
+  }
+
+  requestRender(updateShadows = false) {
+    if (updateShadows) this.renderer.shadowMap.needsUpdate = true;
+    if (this.frameRequest !== null || document.hidden) return;
+    this.frameRequest = requestAnimationFrame((time) => {
+      this.frameRequest = null;
+      if (document.hidden) return;
+      if (this.frameUpdate) {
+        const dt = this.previousFrameTime === null ? 0 : (time - this.previousFrameTime) / 1000;
+        this.previousFrameTime = time;
+        this.frameUpdate(dt);
+      }
+      this.render();
+      if (this.frameUpdate || this.targetLerp) this.requestRender();
+    });
+  }
+
+  setFrameUpdate(update) {
+    this.frameUpdate = update;
+    this.previousFrameTime = null;
+    this.requestRender();
   }
 
   render() {

@@ -7,6 +7,7 @@ const {
   reply,
   handleError,
 } = require("../lib/security");
+const { validateAttachments } = require("../lib/ai-attachments");
 
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const OPENROUTER_MODEL = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*(?::[a-z0-9][a-z0-9_.-]*)?$/i;
@@ -15,7 +16,7 @@ module.exports = async function ai(req, res) {
     if (req.method !== "POST") fail(405, "Método no permitido.");
     checkOrigin(req);
     if (!session(req)) fail(401, "Desbloquea la sesión de propietario.");
-    const { provider, model, payload } = await body(req, 256 * 1024);
+    const { provider, model, payload } = await body(req, 4 * 1024 * 1024);
     const google = provider === "google";
     if (google && !GEMINI_MODELS.includes(model))
       fail(400, "Elige un modelo Gemini disponible en Ajustes de IA.");
@@ -46,36 +47,7 @@ module.exports = async function ai(req, res) {
       )
     )
       fail(400, "Herramientas no permitidas.");
-    // El cliente del editor sólo genera partes de texto y llamadas a funciones.
-    if (
-      google &&
-      messages.some(
-        (m) =>
-          !Array.isArray(m?.parts) ||
-          m.parts.some(
-            (p) =>
-              !p ||
-              Object.keys(p).some(
-                (k) =>
-                  ![
-                    "text",
-                    "thought",
-                    "thoughtSignature",
-                    "functionCall",
-                    "functionResponse",
-                  ].includes(k),
-              ),
-          ),
-      )
-    )
-      fail(400, "Formato de mensaje no permitido.");
-    if (
-      !google &&
-      messages.some(
-        (m) => !m || (m.content != null && typeof m.content !== "string"),
-      )
-    )
-      fail(400, "Se requiere contenido de texto.");
+    const { hasFiles, hasPdf } = validateAttachments(messages, google);
     const googleConfig = { temperature: temp, maxOutputTokens: 8192 };
     if (payload.generationConfig?.thinkingConfig?.includeThoughts)
       googleConfig.thinkingConfig = { includeThoughts: true };
@@ -103,8 +75,8 @@ module.exports = async function ai(req, res) {
           temperature: temp,
           max_tokens: 8192,
           include_reasoning: true,
+          ...(hasPdf ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
         };
-    limitRate("ai", 15, req);
     const url = google
       ? "https://generativelanguage.googleapis.com/v1beta/models/" +
         model +
@@ -113,16 +85,39 @@ module.exports = async function ai(req, res) {
     const headers = google
       ? { "x-goog-api-key": key }
       : { Authorization: "Bearer " + key };
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(upstream),
-      redirect: "error",
-      signal: AbortSignal.timeout(45000),
-    });
+    const signal = AbortSignal.timeout(45000);
+    const forward = (request) => {
+      limitRate("ai", 15, req);
+      return fetch(url, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        redirect: "error",
+        signal,
+      });
+    };
+    let response = await forward(upstream);
+    // Algunos modelos pueden leer archivos y responder en texto, pero carecen de herramientas.
+    if (!google && hasFiles && tools?.length && response.status === 404 &&
+        !messages.some(message => message.role === "tool" || message.tool_calls?.length)) {
+      const error = await response.json().catch(() => null);
+      if (/support (?:tool use|tools)|tool calling|tool use is not supported/i.test(error?.error?.message || "")) {
+        response = await forward({
+          ...upstream,
+          tools: undefined,
+          messages: [
+            { role: "system", content: "Analiza los archivos sin herramientas. Indica que no puedes inspeccionar ni modificar el lienzo en esta solicitud." },
+            ...messages,
+          ],
+        });
+      }
+    }
     if (!response.ok) {
       if (google && response.status === 400 && googleConfig.thinkingConfig)
         fail(400, "Modelo incompatible con thinkingConfig.");
+      if (hasFiles && [400, 404, 415, 422].includes(response.status)) {
+        fail(422, "El modelo no pudo leer el adjunto. Verifica el archivo o elige un modelo compatible con su formato.");
+      }
       if (!google && response.status === 404)
         fail(
           404,

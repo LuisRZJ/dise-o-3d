@@ -35,22 +35,7 @@ function bootstrap() {
     uiManager.updateVoxelCount(store.voxels.size);
   }
 
-  // Bucle de renderizado principal
-  let lastTime = performance.now();
-  function animate() {
-    requestAnimationFrame(animate);
-    const now = performance.now();
-    const dt = (now - lastTime) / 1000;
-    lastTime = now;
-
-    if (playerController && playerController.isActive) {
-      playerController.update(dt);
-    }
-
-    sceneManager.render();
-  }
-
-  animate();
+  sceneManager.requestRender();
 }
 
 if (document.readyState === 'loading') {

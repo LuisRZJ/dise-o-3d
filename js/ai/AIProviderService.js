@@ -270,14 +270,22 @@ export class AIProviderService {
 
     for (const msg of messages) {
       if (msg.role === 'user') {
-        const textPart = { text: msg.content || '' };
+        const parts = [{ text: msg.content || '' }];
+        for (const file of msg.attachments || []) {
+          if (file.type === 'text/plain') {
+            parts.push({ text: `Archivo adjunto: ${file.name}\n${file.data}` });
+          } else {
+            parts.push({ text: `Archivo adjunto: ${file.name}` });
+            parts.push({ inlineData: { mimeType: file.type, data: file.data } });
+          }
+        }
         const lastContent = contents[contents.length - 1];
         if (lastContent && lastContent.role === 'user') {
-          lastContent.parts.push(textPart);
+          lastContent.parts.push(...parts);
         } else {
           contents.push({
             role: 'user',
-            parts: [textPart]
+            parts
           });
         }
       } else if (msg.role === 'assistant') {
@@ -469,7 +477,21 @@ export class AIProviderService {
 
     for (const m of messages) {
       if (m.role === 'user') {
-        formattedMessages.push({ role: 'user', content: m.content });
+        let content = m.content;
+        if (m.attachments?.length) {
+          content = [{ type: 'text', text: m.content }];
+          for (const file of m.attachments) {
+            if (file.type === 'text/plain') {
+              content.push({ type: 'text', text: `Archivo adjunto: ${file.name}\n${file.data}` });
+            } else {
+              const url = `data:${file.type};base64,${file.data}`;
+              content.push(file.type === 'application/pdf'
+                ? { type: 'file', file: { filename: file.name, file_data: url } }
+                : { type: 'image_url', image_url: { url } });
+            }
+          }
+        }
+        formattedMessages.push({ role: 'user', content });
       } else if (m.role === 'assistant') {
         const item = { role: 'assistant', content: m.content || null };
         if (m.tool_calls && m.tool_calls.length > 0) {

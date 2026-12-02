@@ -11,6 +11,9 @@ import { workspace } from "../js/io/BackupSchema.mjs";
 import { VS1Codec } from "../js/io/VS1Codec.js";
 import { RBXMXCodec } from "../js/io/RBXMXCodec.js";
 
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+const pdf = Buffer.from("%PDF-1.7\n").toString("base64");
+
 const old = {
   projects: [
     { id: "a", name: "Torre", voxels: [{ x: 0, y: 0, z: 0, c: "#ffffff" }] },
@@ -51,6 +54,7 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
   const localFetch = globalThis.fetch;
   let stored = old;
   let providerCalls = 0;
+  const forwardedAttachments = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (new URL(url).hostname === "api.github.com") {
       if (options.method === "PUT") {
@@ -71,15 +75,24 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
       return Response.json({ sha: "old", size: 2400000, content: "" });
     }
     const request = JSON.parse(options.body);
+    providerCalls++;
     if (new URL(url).hostname === "openrouter.ai") {
       assert.equal(options.headers.Authorization, "Bearer router-fixture");
       assert.equal(request.max_tokens, 8192);
+      if (request.model === "test/vision") {
+        forwardedAttachments.push(request);
+        if (request.tools?.length) {
+          return Response.json({ error: { message: "No endpoints found that support tool use" } }, { status: 404 });
+        }
+      }
     } else {
       assert.equal(new URL(url).hostname, "generativelanguage.googleapis.com");
       assert.equal(options.headers["x-goog-api-key"], "google-fixture");
       assert.equal(request.generationConfig.maxOutputTokens, 8192);
+      if (request.contents[0].parts.some((part) => part.inlineData)) {
+        forwardedAttachments.push(request);
+      }
     }
-    providerCalls++;
     return Response.json({ ok: true });
   });
   let cookie = "";
@@ -145,7 +158,41 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
     400,
   );
   assert.equal((await post("/api/ai", { ...google, model: GEMINI_MODELS[1] })).status, 200);
-  for (let i = 0; i < 13; i++)
+  const withImage = {
+    ...google,
+    payload: { contents: [{ role: "user", parts: [{ text: "Describe" }, { inlineData: { mimeType: "image/png", data: png } }] }] },
+  };
+  assert.equal((await post("/api/ai", withImage)).status, 200);
+  assert.equal((await post("/api/ai", {
+    ...google,
+    payload: { contents: [{ role: "user", parts: [{ inlineData: { mimeType: "application/pdf", data: png } }] }] },
+  })).status, 400);
+  const pngPart = withImage.payload.contents[0].parts[1];
+  assert.equal((await post("/api/ai", {
+    ...google,
+    payload: { contents: [{ role: "user", parts: Array(5).fill(pngPart) }] },
+  })).status, 413);
+  const vision = {
+    provider: "openrouter",
+    model: "test/vision",
+    payload: {
+      messages: [{ role: "user", content: [
+        { type: "text", text: "Describe" },
+        { type: "image_url", image_url: { url: "data:image/png;base64," + png } },
+        { type: "file", file: { filename: "prueba.pdf", file_data: "data:application/pdf;base64," + pdf } },
+      ] }],
+      tools: [{ type: "function", function: { name: "inspect_scene" } }],
+    },
+  };
+  assert.equal((await post("/api/ai", vision)).status, 200);
+  assert.equal(forwardedAttachments[0].contents[0].parts[1].inlineData.data, png);
+  assert.deepEqual(forwardedAttachments[1].plugins, [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }]);
+  assert.equal(forwardedAttachments[2].tools, undefined);
+  assert.equal((await post("/api/ai", {
+    ...vision,
+    payload: { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.test/image.png" } }] }] },
+  })).status, 400);
+  for (let i = providerCalls; i < 15; i++)
     assert.equal((await post("/api/ai", google)).status, 200);
   assert.equal((await post("/api/ai", google)).status, 429);
   assert.equal(providerCalls, 15);

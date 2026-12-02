@@ -70,6 +70,12 @@ export class VoxelMeshBuilder {
 
     this.initGhostPool();
     this.initSelectionOverlay();
+
+    this.sceneManager.addEventListener('viewchange', ({ detail: key }) => {
+      if (key === 'showEdges') this.setShowEdges(this.sceneManager.settings.showEdges);
+      if (key === 'enableAO') this.rebuild();
+      if (key === 'mode' && this.sceneManager.mode === 'render') this.clearGhostPreview();
+    });
   }
 
   createWedgeGeometry() {
@@ -489,6 +495,7 @@ export class VoxelMeshBuilder {
       mat.map = mapTex;
       mat.needsUpdate = true;
     }
+    this.sceneManager.requestRender();
   }
 
   // Calcula un factor de oclusión ambiental rápido según vecinos inmediatos
@@ -526,6 +533,7 @@ export class VoxelMeshBuilder {
       mesh.dispose();
     }
     this.instancedMeshes = [];
+    this.sceneManager.requestRender(true);
 
     if (this.store.voxels.size === 0) {
       this.rebuildSelectionOverlay();
@@ -627,6 +635,7 @@ export class VoxelMeshBuilder {
   }
 
   rebuildSelectionOverlay() {
+    const hadSelection = this.selectionInstanced !== null;
     if (this.selectionInstanced) {
       this.selectionGroup.remove(this.selectionInstanced);
       this.selectionInstanced.dispose();
@@ -639,6 +648,7 @@ export class VoxelMeshBuilder {
     }
 
     const count = this.store.selectedKeys.size;
+    if (hadSelection || count > 0) this.sceneManager.requestRender();
     if (count === 0) return;
 
     this.selectionInstanced = new THREE.InstancedMesh(
@@ -790,9 +800,11 @@ export class VoxelMeshBuilder {
 
     this.ghostInstanced.count = 0;
     this.cursorOutline.visible = false;
+    this.sceneManager.requestRender();
   }
 
   updateGhostPreview(coords, options = {}) {
+    this.sceneManager.requestRender();
     const {
       color = '#CB4B16',
       opacity = 0.42,
@@ -849,6 +861,10 @@ export class VoxelMeshBuilder {
   }
 
   clearGhostPreview() {
+    if (this.ghostInstanced.count || this.cursorOutline.visible ||
+        this.ghostPieceMesh?.visible || this.anchorIndicator?.visible) {
+      this.sceneManager.requestRender();
+    }
     this.ghostInstanced.count = 0;
     this.cursorOutline.visible = false;
     if (this.ghostPieceMesh) this.ghostPieceMesh.visible = false;

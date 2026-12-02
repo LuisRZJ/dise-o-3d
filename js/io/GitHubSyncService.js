@@ -393,7 +393,7 @@ export class GitHubSyncService {
         })),
         aiConfig: this.config.syncAiConfig && this.aiProviderService ? this.aiProviderService.config : null,
         studioPreferences: this.config.syncStudioPreferences && this.sceneManager ? {
-          cameraMode: this.sceneManager.cameraMode,
+          cameraMode: this.sceneManager.cameraNavMode,
           freeLookStyle: this.sceneManager.freeLookStyle,
           isDarkTheme: this.sceneManager.isDarkTheme,
           settings: this.sceneManager.settings

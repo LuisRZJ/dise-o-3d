@@ -138,6 +138,7 @@ export class PlayerController {
     this.boundKeyUp = this.handleKeyUp.bind(this);
     this.boundMouseMove = this.handleMouseMove.bind(this);
     this.boundPointerLockChange = this.handlePointerLockChange.bind(this);
+    this.boundUpdate = this.update.bind(this);
 
     // Reconstruir colisionadores si el modelo en el almacén cambia
     if (this.store && typeof this.store.on === 'function') {
@@ -603,6 +604,7 @@ export class PlayerController {
     this.isActive = true;
     this.isFlying = false;
     this.velocity.set(0, 0, 0);
+    for (const key of Object.keys(this.keys)) this.keys[key] = false;
 
     this.rebuildColliders();
 
@@ -642,11 +644,13 @@ export class PlayerController {
     window.addEventListener('keydown', this.boundKeyDown, { capture: true });
     window.addEventListener('keyup', this.boundKeyUp, { capture: true });
     document.addEventListener('pointerlockchange', this.boundPointerLockChange);
+    document.addEventListener('pointerlockerror', this.boundPointerLockChange);
 
     // 4. Activar clase global en body
     document.body.classList.add('play-mode-active');
 
     // Solicitar Pointer Lock
+    this.sceneManager.setFrameUpdate(this.boundUpdate);
     this.requestPointerLock();
 
     if (this.onModeChange) this.onModeChange(this.isFlying);
@@ -659,11 +663,13 @@ export class PlayerController {
   exit() {
     if (!this.isActive) return;
     this.isActive = false;
+    this.sceneManager.setFrameUpdate(null);
 
     // 1. Liberar eventos
     window.removeEventListener('keydown', this.boundKeyDown, { capture: true });
     window.removeEventListener('keyup', this.boundKeyUp, { capture: true });
     document.removeEventListener('pointerlockchange', this.boundPointerLockChange);
+    document.removeEventListener('pointerlockerror', this.boundPointerLockChange);
     window.removeEventListener('mousemove', this.boundMouseMove);
 
     // Liberar pointer lock si está activo
@@ -703,12 +709,15 @@ export class PlayerController {
   }
 
   handlePointerLockChange() {
+    if (!this.isActive) return;
     const isLocked = document.pointerLockElement === this.canvas;
+    this.sceneManager.setFrameUpdate(isLocked ? this.boundUpdate : null);
     if (isLocked) {
       window.addEventListener('mousemove', this.boundMouseMove);
       if (this.onPauseStateChange) this.onPauseStateChange(false);
     } else {
       window.removeEventListener('mousemove', this.boundMouseMove);
+      for (const key of Object.keys(this.keys)) this.keys[key] = false;
       if (this.isActive && this.onPauseStateChange) {
         this.onPauseStateChange(true);
       }

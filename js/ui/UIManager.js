@@ -1,6 +1,7 @@
 import { MATERIAL_PRESETS, SHAPE_PRESETS, SHAPE_TYPES } from '../core/VoxelStore.js';
 import { TOOL_METADATA } from '../tools/ToolController.js';
 import { AIProviderService } from '../ai/AIProviderService.js';
+import { describeChatFile, readChatFile, MAX_CHAT_FILES, MAX_CHAT_FILE_BYTES } from '../ai/ChatAttachments.mjs';
 import { GEMINI_MODELS } from '../ai/ModelCatalog.mjs';
 import { AIAgentController } from '../ai/AIAgentController.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
@@ -49,6 +50,7 @@ export class UIManager {
     this.bindSelectionPanel();
     this.bindShapeAndAnchorPanel();
     this.bindInspector();
+    this.bindSceneControls();
     this.bindStoreEvents();
     this.bindKeyboardShortcuts();
     this.bindHelpModal();
@@ -205,6 +207,12 @@ export class UIManager {
     this.aiRevertChangesCheckbox = document.getElementById('ai-revert-changes-checkbox');
     this.btnCancelEditMsg = document.getElementById('btn-cancel-edit-msg');
     this.aiPromptInput = document.getElementById('ai-prompt-input');
+    this.aiFileInput = document.getElementById('ai-file-input');
+    this.btnAiAttach = document.getElementById('btn-ai-attach');
+    this.aiAttachmentList = document.getElementById('ai-attachments');
+    this.aiAttachmentError = document.getElementById('ai-attachment-error');
+    this.aiAttachments = [];
+    this.isReadingChatFiles = false;
     this.btnAiStop = document.getElementById('btn-ai-stop');
     this.btnAiSend = document.getElementById('btn-ai-send');
 
@@ -833,21 +841,10 @@ export class UIManager {
     });
 
     // Conmutador Modelar / Estudio Render
-    const setViewMode = (mode) => {
-      this.sceneManager.setMode(mode);
-      this.modeModelBtn.classList.toggle('active', mode === 'model');
-      this.modeRenderBtn.classList.toggle('active', mode === 'render');
-      document.getElementById('render-state-badge').textContent =
-        mode === 'render' ? 'ESTUDIO ACTIVO' : 'TIEMPO REAL';
-      if (mode === 'render') {
-        this.meshBuilder.clearGhostPreview();
-      }
-    };
-
-    this.modeModelBtn.addEventListener('click', () => setViewMode('model'));
-    this.modeRenderBtn.addEventListener('click', () => setViewMode('render'));
+    this.modeModelBtn.addEventListener('click', () => this.sceneManager.setMode('model'));
+    this.modeRenderBtn.addEventListener('click', () => this.sceneManager.setMode('render'));
     this.toggleViewMode = () => {
-      setViewMode(this.sceneManager.mode === 'model' ? 'render' : 'model');
+      this.sceneManager.setMode(this.sceneManager.mode === 'model' ? 'render' : 'model');
     };
 
     // Modo de Cámara: Órbita Clásica vs Cámara Libre
@@ -870,13 +867,6 @@ export class UIManager {
           hintEl.innerHTML = '<kbd>Clic Der</kbd> Orbitar Objetivo Fijo · <kbd>K</kbd> Pasar a Cámara Libre';
         }
       }
-      this.showToast(
-        isFree
-          ? (isFps
-              ? 'Cámara Libre activada: estilo Juego 3D (FPS) — mueve el cursor con clic derecho para girar la mirada'
-              : 'Cámara Libre activada: estilo Pivote en Cursor — clic derecho orbita sobre el punto 3D')
-          : 'Cámara Orbital Clásica: fija alrededor del objetivo central'
-      );
     };
 
     // Estilo de giro en Cámara Libre: Pivote en Cursor vs Juego 3D FPS
@@ -888,32 +878,18 @@ export class UIManager {
       if (this.btnFreeLookStyle) this.btnFreeLookStyle.classList.toggle('active', isFps);
       if (this.btnHudLookStyle) this.btnHudLookStyle.classList.toggle('active', isFps);
 
-      const hintEl = document.getElementById('hud-nav-hint');
-      if (hintEl && this.sceneManager.cameraNavMode === 'free') {
-        hintEl.innerHTML = isFps
-          ? '<kbd>Flechas / NumPad</kbd> Navegar · <kbd>Clic Der + Mover</kbd> Mirada Juego 3D'
-          : '<kbd>Flechas / NumPad</kbd> Navegar · <kbd>Clic Der</kbd> Orbitar Pivote Cursor';
-      }
-
-      this.showToast(
-        isFps
-          ? 'Giro de Cámara Libre: Juego 3D (FPS) — gira la mirada según muevas tu cursor'
-          : 'Giro de Cámara Libre: Pivote en Cursor — clic derecho toma como eje el bloque o suelo'
-      );
     };
 
     this.toggleCameraMode = () => {
       const bounds = this.store.getBoundingBox();
       const next = this.sceneManager.toggleCameraNavMode(bounds.center);
-      this.syncCameraModeUI(next);
+      const lookStyle = this.sceneManager.freeLookStyle === 'fps' ? 'Juego 3D (FPS)' : 'Pivote en Cursor';
+      this.showToast(next === 'free' ? `Cámara Libre activada · ${lookStyle}` : 'Cámara Orbital Clásica activada');
     };
 
     this.toggleFreeLookStyle = () => {
       const next = this.sceneManager.toggleFreeLookStyle();
-      this.syncFreeLookStyleUI(next);
-      if (this.sceneManager.cameraNavMode !== 'free') {
-        this.showToast('Giro de Cámara Libre configurado a: ' + (next === 'fps' ? 'Juego 3D (FPS)' : 'Pivote en Cursor') + ' (Presiona K para activar Cámara Libre)');
-      }
+      this.showToast('Giro de Cámara Libre · ' + (next === 'fps' ? 'Juego 3D (FPS)' : 'Pivote en Cursor'));
     };
 
     if (this.btnCameraMode) {
@@ -930,11 +906,7 @@ export class UIManager {
     }
 
     // Proyección de cámara
-    this.btnCameraProj.addEventListener('click', () => {
-      const isOrtho = this.sceneManager.toggleProjection();
-      this.btnCameraProj.textContent = isOrtho ? 'ORTO' : 'PERSP';
-      this.btnCameraProj.classList.toggle('active', isOrtho);
-    });
+    this.btnCameraProj.addEventListener('click', () => this.sceneManager.toggleProjection());
 
     // Presets de cámara
     document.querySelectorAll('.cam-preset').forEach((btn) => {
@@ -1399,21 +1371,15 @@ export class UIManager {
 
     // Sliders de iluminación de estudio
     this.sliderSunAzimuth.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
-      this.valSunAzimuth.textContent = `${val}°`;
-      this.sceneManager.updateSetting('sunAzimuth', val);
+      this.sceneManager.updateSetting('sunAzimuth', Number(e.target.value));
     });
 
     this.sliderSunElevation.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
-      this.valSunElevation.textContent = `${val}°`;
-      this.sceneManager.updateSetting('sunElevation', val);
+      this.sceneManager.updateSetting('sunElevation', Number(e.target.value));
     });
 
     this.sliderSunIntensity.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value);
-      this.valSunIntensity.textContent = val.toFixed(1);
-      this.sceneManager.updateSetting('sunIntensity', val);
+      this.sceneManager.updateSetting('sunIntensity', Number(e.target.value));
     });
 
     // Toggles de renderizado
@@ -1423,7 +1389,6 @@ export class UIManager {
 
     this.chkEdges.addEventListener('change', (e) => {
       this.sceneManager.updateSetting('showEdges', e.target.checked);
-      this.meshBuilder.setShowEdges(e.target.checked);
     });
 
     this.chkShadows.addEventListener('change', (e) => {
@@ -1432,7 +1397,6 @@ export class UIManager {
 
     this.chkAO.addEventListener('change', (e) => {
       this.sceneManager.updateSetting('enableAO', e.target.checked);
-      this.meshBuilder.rebuild();
     });
 
     this.chkBloom.addEventListener('change', (e) => {
@@ -1442,6 +1406,43 @@ export class UIManager {
     this.chkTransparentPng.addEventListener('change', (e) => {
       this.sceneManager.updateSetting('transparentPng', e.target.checked);
     });
+  }
+
+  bindSceneControls() {
+    const sm = this.sceneManager;
+    const sync = (key) => {
+      if (!key || key === 'mode') {
+        const isRender = sm.mode === 'render';
+        this.modeModelBtn.classList.toggle('active', !isRender);
+        this.modeRenderBtn.classList.toggle('active', isRender);
+        document.getElementById('render-state-badge').textContent = isRender ? 'ESTUDIO ACTIVO' : 'TIEMPO REAL';
+      }
+      if (!key || key === 'mode' || Object.hasOwn(sm.settings, key)) {
+        const settings = sm.settings;
+        this.sliderSunAzimuth.value = settings.sunAzimuth;
+        this.valSunAzimuth.textContent = `${settings.sunAzimuth}°`;
+        this.sliderSunElevation.value = settings.sunElevation;
+        this.valSunElevation.textContent = `${settings.sunElevation}°`;
+        this.sliderSunIntensity.value = settings.sunIntensity;
+        this.valSunIntensity.textContent = settings.sunIntensity.toFixed(1);
+        this.chkGrid.checked = sm.gridGroup.visible;
+        this.chkEdges.checked = settings.showEdges;
+        this.chkShadows.checked = settings.enableShadows;
+        this.chkAO.checked = settings.enableAO;
+        this.chkBloom.checked = settings.enableBloom;
+        this.chkTransparentPng.checked = settings.transparentPng;
+      }
+      if (!key || key === 'cameraNavMode' || key === 'freeLookStyle') {
+        this.syncCameraModeUI(sm.cameraNavMode);
+        this.syncFreeLookStyleUI(sm.freeLookStyle);
+      }
+      if (!key || key === 'isOrthographic') {
+        this.btnCameraProj.textContent = sm.isOrthographic ? 'ORTO' : 'PERSP';
+        this.btnCameraProj.classList.toggle('active', sm.isOrthographic);
+      }
+    };
+    sm.addEventListener('viewchange', ({ detail }) => sync(detail));
+    sync();
   }
 
   syncBrushUI(brush) {
@@ -2041,7 +2042,10 @@ export class UIManager {
 
     if (this.btnAiClearChat) {
       this.btnAiClearChat.addEventListener('click', () => {
-        if (this.aiAgentController.isGenerating) return;
+        if (this.aiAgentController.isGenerating || this.isReadingChatFiles) return;
+        this.cancelEditingLastUserMessage();
+        this.aiAttachments = [];
+        this.renderDraftAttachments();
         this.aiAgentController.clearSession();
         this.resetSessionTokens();
         this.resetAIChatMessages();
@@ -2078,6 +2082,12 @@ export class UIManager {
     }
 
     if (this.aiPromptInput) {
+      this.aiPromptInput.addEventListener('paste', (e) => {
+        const files = Array.from(e.clipboardData?.files || []);
+        if (!files.length) return;
+        e.preventDefault();
+        this.queueChatFiles(files);
+      });
       this.aiPromptInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -2087,11 +2097,25 @@ export class UIManager {
     }
 
     if (this.aiChatForm) {
+      this.aiChatForm.addEventListener('dragover', (e) => {
+        if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+      });
+      this.aiChatForm.addEventListener('drop', (e) => {
+        if (!e.dataTransfer?.files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.queueChatFiles(e.dataTransfer.files);
+      });
       this.aiChatForm.addEventListener('submit', (e) => {
         e.preventDefault();
         this.submitAIPrompt();
       });
     }
+    this.btnAiAttach?.addEventListener('click', () => this.aiFileInput?.click());
+    this.aiFileInput?.addEventListener('change', () => {
+      this.queueChatFiles(this.aiFileInput.files);
+      this.aiFileInput.value = '';
+    });
 
     if (this.btnCancelEditMsg) {
       this.btnCancelEditMsg.addEventListener('click', () => {
@@ -2300,6 +2324,7 @@ export class UIManager {
     const userMsgs = Array.from(this.aiChatMessages.querySelectorAll('.chat-msg-user'));
     userMsgs.forEach((msg, idx) => {
       const isLast = idx === userMsgs.length - 1;
+      if (!isLast) delete msg._attachmentFiles;
       const editBtn = msg.querySelector('.btn-msg-edit');
       if (editBtn) {
         editBtn.style.display = isLast ? 'inline-flex' : 'none';
@@ -2354,7 +2379,7 @@ export class UIManager {
    * Inicia el modo de edición para el último mensaje de usuario
    */
   startEditingLastUserMessage(userMsgEl) {
-    if (!userMsgEl || this.aiAgentController.isGenerating) return;
+    if (!userMsgEl || this.aiAgentController.isGenerating || this.isReadingChatFiles) return;
 
     const rawText = userMsgEl.dataset.rawText || '';
     const assistantMsgEl = userMsgEl.nextElementSibling?.classList.contains('chat-msg-assistant')
@@ -2368,6 +2393,8 @@ export class UIManager {
       assistantMsgEl,
       hadMutations
     };
+    this.aiAttachments = [...(userMsgEl._attachmentFiles || [])];
+    this.renderDraftAttachments();
 
     if (this.aiEditModeBanner) {
       this.aiEditModeBanner.classList.remove('hidden');
@@ -2391,6 +2418,11 @@ export class UIManager {
    * Cancela el modo de edición sin alterar el modelo 3D ni los mensajes
    */
   cancelEditingLastUserMessage() {
+    if (this.isReadingChatFiles) return;
+    if (this.editingTurnState) {
+      this.aiAttachments = [];
+      this.renderDraftAttachments();
+    }
     this.editingTurnState = null;
     if (this.aiEditModeBanner) {
       this.aiEditModeBanner.classList.add('hidden');
@@ -2404,16 +2436,77 @@ export class UIManager {
     }
   }
 
+  queueChatFiles(files) {
+    if (this.isReadingChatFiles) return;
+    const errors = [];
+    for (const file of files) {
+      try {
+        const attachment = describeChatFile(file);
+        const total = this.aiAttachments.reduce((size, item) => size + item.file.size, file.size);
+        if (this.aiAttachments.length >= MAX_CHAT_FILES || total > MAX_CHAT_FILE_BYTES) {
+          throw new Error('Puedes adjuntar hasta 4 archivos y 2.5 MiB en total.');
+        }
+        this.aiAttachments.push(attachment);
+      } catch (error) {
+        errors.push(`${file.name || 'Adjunto'}: ${error.message}`);
+      }
+    }
+    this.renderDraftAttachments(errors.join(' '));
+  }
+
+  renderDraftAttachments(error = '') {
+    if (!this.aiAttachmentList || !this.aiAttachmentError) return;
+    this.aiAttachmentList.replaceChildren();
+    for (const [index, attachment] of this.aiAttachments.entries()) {
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = attachment.name;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-icon btn-msg-action';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Quitar ${attachment.name}`);
+      remove.addEventListener('click', () => {
+        if (this.isReadingChatFiles) return;
+        this.aiAttachments.splice(index, 1);
+        this.renderDraftAttachments();
+      });
+      item.append(name, remove);
+      this.aiAttachmentList.append(item);
+    }
+    this.aiAttachmentList.classList.toggle('hidden', !this.aiAttachments.length);
+    this.aiAttachmentError.textContent = error;
+    this.aiAttachmentError.classList.toggle('hidden', !error);
+  }
+
   async submitAIPrompt() {
-    if (!this.aiPromptInput) return;
+    if (!this.aiPromptInput || this.isReadingChatFiles || this.aiAgentController.isGenerating) return;
     const prompt = this.aiPromptInput.value.trim();
-    if (!prompt) return;
+    if (!prompt && !this.aiAttachments.length) return;
 
     if (!this.githubSyncService.isAuthenticated()) {
       this.showToast('Desbloquea la sesión de propietario para usar la IA.');
       this.openGitHubSyncModal();
       return;
     }
+
+    const files = [...this.aiAttachments];
+    let attachments = [];
+    if (files.length) {
+      this.isReadingChatFiles = true;
+      this.btnAiSend.disabled = true;
+      try {
+        attachments = await Promise.all(files.map(readChatFile));
+      } catch {
+        this.renderDraftAttachments('No se pudo leer un adjunto. Comprueba que los archivos de texto estén en UTF-8.');
+        this.btnAiSend.disabled = false;
+        return;
+      } finally {
+        this.isReadingChatFiles = false;
+      }
+    }
+    this.aiAttachments = [];
+    this.renderDraftAttachments();
 
     // Si estamos en modo de edición del último mensaje:
     if (this.editingTurnState) {
@@ -2455,6 +2548,20 @@ export class UIManager {
 
     // Burbuja del usuario con acciones
     const userMsg = this.createChatMessageElement('user', 'TÚ', prompt);
+    if (files.length) {
+      const names = document.createElement('ul');
+      names.className = 'ai-attachments';
+      names.setAttribute('aria-label', 'Archivos adjuntos al mensaje');
+      for (const file of files) {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = file.name;
+        li.append(name);
+        names.append(li);
+      }
+      userMsg.append(names);
+      userMsg._attachmentFiles = files;
+    }
     this.aiChatMessages.appendChild(userMsg);
     this.updateUserEditButtons();
 
@@ -2600,6 +2707,13 @@ export class UIManager {
                 summaryEl.textContent = `✓ Colocadas ${res.placedPiecesCount} piezas (Total en escena: ${res.newTotalPieces})`;
               } else if (name === 'inspect_scene' && res && res.totalPiecesInScene !== undefined) {
                 summaryEl.textContent = `✓ Radiografía obtenida (${res.totalPiecesInScene} piezas detectadas)`;
+              } else if (name === 'configure_studio_and_camera' && res?.appliedSettings) {
+                const applied = res.appliedSettings;
+                const summary = [];
+                if (applied.enableBloom !== undefined) summary.push(`Bloom: ${applied.enableBloom ? 'activo' : 'apagado'}`);
+                if (applied.sunIntensity !== undefined) summary.push(`Intensidad: ${applied.sunIntensity.toFixed(1)}`);
+                if (applied.projection) summary.push(applied.projection === 'orthographic' ? 'Ortográfica' : 'Perspectiva');
+                if (summary.length) summaryEl.textContent = summary.join(' · ');
               }
             }
           }
@@ -2660,7 +2774,7 @@ export class UIManager {
 
           this.updateUserEditButtons();
         }
-      });
+      }, attachments);
 
       this.setAIChatStatus('idle', 'Listo');
       this.meshBuilder.rebuild();
@@ -3182,7 +3296,7 @@ export class UIManager {
     const meta = {
       aiConfig: this.aiProviderService ? this.aiProviderService.config : null,
       studioPreferences: this.sceneManager ? {
-        cameraMode: this.sceneManager.cameraMode,
+        cameraMode: this.sceneManager.cameraNavMode,
         freeLookStyle: this.sceneManager.freeLookStyle,
         isDarkTheme: this.sceneManager.isDarkTheme,
         settings: this.sceneManager.settings
