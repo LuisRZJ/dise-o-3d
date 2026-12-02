@@ -225,7 +225,8 @@ export class GitHubSyncService {
       this.repoName = data.repo;
       this.branch = data.branch;
 
-      this.onToast('Autenticación en GitHub exitosa.');
+      this.status = 'local_ahead';
+      this.onToast('Sesión de propietario iniciada.');
       await this.checkRemoteHead();
       return { success: true };
     } catch (err) {

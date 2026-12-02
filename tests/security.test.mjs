@@ -27,6 +27,9 @@ test("Restauración histórica y exportación conservan geometría sin credencia
   assert.throws(() => VS1Codec.decode("VS1 test 0 0 0\nA m 0 0 0 500 500 500"));
 });
 test("Acceso, respaldo, restauración y límites con servicios externos simulados", async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  process.env.VERCEL_ENV = "test";
   const origin = "https://preview.example";
   Object.assign(process.env, {
     APP_ORIGIN: origin,

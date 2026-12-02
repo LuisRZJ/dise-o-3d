@@ -3032,7 +3032,7 @@ export class UIManager {
 
         if (res.success) {
           if (this.syncPasswordInput) this.syncPasswordInput.value = '';
-          this.showSyncFeedback('success', '¡Acceso concedido!', 'Sesión autorizada para respaldo y sincronización.');
+          this.showSyncFeedback('success', '¡Acceso concedido!', 'Sesión autorizada para usar la IA y sincronizar proyectos.');
           setTimeout(() => this.hideSyncFeedback(), 2500);
         } else {
           this.showSyncFeedback('error', 'Autenticación fallida', res.error || 'Contraseña incorrecta.');
