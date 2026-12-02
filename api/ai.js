@@ -11,6 +11,14 @@ const { validateAttachments } = require("../lib/ai-attachments");
 
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const OPENROUTER_MODEL = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*(?::[a-z0-9][a-z0-9_.-]*)?$/i;
+const NO_TOOL_ENDPOINT = /support (?:tool use|tools)|tool calling|tool use is not supported/i;
+
+async function readRoutingError(response) {
+  if (response.status !== 404) return "";
+  const data = await response.json().catch(() => null);
+  return typeof data?.error?.message === "string" ? data.error.message : "";
+}
+
 module.exports = async function ai(req, res) {
   try {
     if (req.method !== "POST") fail(405, "Método no permitido.");
@@ -23,6 +31,8 @@ module.exports = async function ai(req, res) {
     if (!google && (provider !== "openrouter" || typeof model !== "string" ||
       model.length > 200 || !OPENROUTER_MODEL.test(model)))
       fail(400, "Usa un identificador de OpenRouter con el formato autor/modelo.");
+    if (!google && /:batch$/i.test(model))
+      fail(422, `La variante :batch es asíncrona. Para este chat usa ${model.slice(0, -6)}.`);
     const key = google
       ? process.env.GEMINI_API_KEY
       : process.env.OPENROUTER_API_KEY;
@@ -73,7 +83,9 @@ module.exports = async function ai(req, res) {
           messages,
           tools,
           temperature: temp,
-          max_tokens: 8192,
+          max_tokens: Number.isInteger(payload.max_tokens)
+            ? Math.max(1, Math.min(8192, payload.max_tokens))
+            : 8192,
           include_reasoning: true,
           ...(hasPdf ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
         };
@@ -97,32 +109,35 @@ module.exports = async function ai(req, res) {
       });
     };
     let response = await forward(upstream);
+    let routingError = google ? "" : await readRoutingError(response);
     // Algunos modelos pueden leer archivos y responder en texto, pero carecen de herramientas.
     if (!google && hasFiles && tools?.length && response.status === 404 &&
+        NO_TOOL_ENDPOINT.test(routingError) &&
         !messages.some(message => message.role === "tool" || message.tool_calls?.length)) {
-      const error = await response.json().catch(() => null);
-      if (/support (?:tool use|tools)|tool calling|tool use is not supported/i.test(error?.error?.message || "")) {
-        response = await forward({
-          ...upstream,
-          tools: undefined,
-          messages: [
-            { role: "system", content: "Analiza los archivos sin herramientas. Indica que no puedes inspeccionar ni modificar el lienzo en esta solicitud." },
-            ...messages,
-          ],
-        });
-      }
+      response = await forward({
+        ...upstream,
+        tools: undefined,
+        messages: [
+          { role: "system", content: "Analiza los archivos sin herramientas. Indica que no puedes inspeccionar ni modificar el lienzo en esta solicitud." },
+          ...messages,
+        ],
+      });
+      routingError = await readRoutingError(response);
     }
     if (!response.ok) {
       if (google && response.status === 400 && googleConfig.thinkingConfig)
         fail(400, "Modelo incompatible con thinkingConfig.");
+      if (!google && response.status === 404) {
+        if (/data policy|data collection|privacy|zero data retention/i.test(routingError))
+          fail(404, "OpenRouter no encontró un proveedor compatible con la política de datos de tu cuenta para ese modelo.");
+        if (tools?.length && NO_TOOL_ENDPOINT.test(routingError))
+          fail(404, "OpenRouter no encontró un proveedor de este modelo que admita las herramientas del editor.");
+        if (!hasFiles)
+          fail(404, "OpenRouter no encontró un proveedor disponible para ese modelo de chat. Verifica el identificador o prueba otro modelo del catálogo.");
+      }
       if (hasFiles && [400, 404, 415, 422].includes(response.status)) {
         fail(422, "El modelo no pudo leer el adjunto. Verifica el archivo o elige un modelo compatible con su formato.");
       }
-      if (!google && response.status === 404)
-        fail(
-          404,
-          "OpenRouter no encontró un endpoint para ese modelo y esta solicitud. Para operar el editor, el modelo debe admitir herramientas.",
-        );
       if (response.status === 401 || response.status === 403)
         fail(502, "El proveedor rechazó la credencial o el acceso al modelo.");
       if (response.status === 402)

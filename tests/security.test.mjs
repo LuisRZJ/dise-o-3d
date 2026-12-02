@@ -13,6 +13,7 @@ import { RBXMXCodec } from "../js/io/RBXMXCodec.js";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
 const pdf = Buffer.from("%PDF-1.7\n").toString("base64");
+const deepseek = "deepseek/deepseek-v4.1-flash-1017";
 
 const old = {
   projects: [
@@ -78,12 +79,21 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
     providerCalls++;
     if (new URL(url).hostname === "openrouter.ai") {
       assert.equal(options.headers.Authorization, "Bearer router-fixture");
-      assert.equal(request.max_tokens, 8192);
+      assert.equal(request.max_tokens, request.model === deepseek ? 64 : 8192);
       if (request.model === "test/vision") {
         forwardedAttachments.push(request);
         if (request.tools?.length) {
           return Response.json({ error: { message: "No endpoints found that support tool use" } }, { status: 404 });
         }
+      }
+      if (request.model === "test/unavailable") {
+        return Response.json({ error: { message: "No endpoints found for this model" } }, { status: 404 });
+      }
+      if (request.model === "test/private") {
+        return Response.json({ error: { message: "No endpoints found matching your data policy" } }, { status: 404 });
+      }
+      if (request.model === "test/no-tools") {
+        return Response.json({ error: { message: "No endpoints found that support tool use" } }, { status: 404 });
       }
     } else {
       assert.equal(new URL(url).hostname, "generativelanguage.googleapis.com");
@@ -192,6 +202,20 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
     ...vision,
     payload: { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.test/image.png" } }] }] },
   })).status, 400);
+  const chat = { provider: "openrouter", model: deepseek, payload: { messages: [{ role: "user", content: "Hola" }], max_tokens: 64 } };
+  const beforeBatch = providerCalls;
+  const batch = await post("/api/ai", { ...chat, model: deepseek + ":batch" });
+  assert.equal(batch.status, 422);
+  assert.match((await batch.json()).error, /asíncrona/);
+  assert.equal(providerCalls, beforeBatch);
+  assert.equal((await post("/api/ai", chat)).status, 200);
+  const unavailable = await post("/api/ai", { ...chat, model: "test/unavailable", payload: { messages: chat.payload.messages } });
+  assert.equal(unavailable.status, 404);
+  assert.doesNotMatch((await unavailable.json()).error, /herramientas/);
+  const policy = await post("/api/ai", { ...chat, model: "test/private", payload: { messages: chat.payload.messages } });
+  assert.match((await policy.json()).error, /política de datos/);
+  const noTools = await post("/api/ai", { ...chat, model: "test/no-tools", payload: { messages: chat.payload.messages, tools: vision.payload.tools } });
+  assert.match((await noTools.json()).error, /herramientas del editor/);
   for (let i = providerCalls; i < 15; i++)
     assert.equal((await post("/api/ai", google)).status, 200);
   assert.equal((await post("/api/ai", google)).status, 429);

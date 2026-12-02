@@ -1,6 +1,6 @@
 import { MATERIAL_PRESETS, SHAPE_PRESETS, SHAPE_TYPES } from '../core/VoxelStore.js';
 import { TOOL_METADATA } from '../tools/ToolController.js';
-import { AIProviderService } from '../ai/AIProviderService.js';
+import { AIProviderService, openRouterChatModelError } from '../ai/AIProviderService.js';
 import { describeChatFile, readChatFile, MAX_CHAT_FILES, MAX_CHAT_FILE_BYTES } from '../ai/ChatAttachments.mjs';
 import { GEMINI_MODELS } from '../ai/ModelCatalog.mjs';
 import { AIAgentController } from '../ai/AIAgentController.js';
@@ -2970,7 +2970,7 @@ export class UIManager {
     // Botón "Guardar"
     if (this.btnAiSaveSettings) {
       this.btnAiSaveSettings.addEventListener('click', () => {
-        this.saveAISettingsFromForm();
+        if (!this.saveAISettingsFromForm()) return;
         this.showToast('Ajustes de IA guardados');
         this.closeAISettingsModal();
       });
@@ -3026,7 +3026,12 @@ export class UIManager {
   saveAISettingsFromForm() {
     const activeProvider = this._modalActiveProvider || 'google';
     const googleModel = this.aiGoogleModel?.value || GEMINI_MODELS[0];
-    const openrouterModel = (this.aiOpenrouterModel?.value || '').trim() || 'google/gemini-2.5-flash';
+    const openrouterModel = (this.aiOpenrouterModel?.value || '').trim();
+    const modelError = activeProvider === 'openrouter' && openRouterChatModelError(openrouterModel);
+    if (modelError) {
+      this.showValidationBox('error', 'Modelo de OpenRouter', modelError);
+      return false;
+    }
 
     const governor = {
       mode: this.aiGovMode?.value || 'multistep',
@@ -3040,11 +3045,12 @@ export class UIManager {
     this.aiProviderService.saveConfig({
       activeProvider,
       googleModel,
-      openrouterModel,
+      openrouterModel: openrouterModel || 'google/gemini-2.5-flash',
       governor
     });
 
     this.updateAIModelPill();
+    return true;
   }
 
   async handleValidateConnection(saveOnSuccess = false) {
@@ -3066,8 +3072,7 @@ export class UIManager {
           `Modelo: ${res.model} · Latencia: ${res.latencyMs} ms · Proveedor: ${isGoogle ? 'Google AI Studio' : 'OpenRouter'}`
         );
 
-        if (saveOnSuccess) {
-          this.saveAISettingsFromForm();
+        if (saveOnSuccess && this.saveAISettingsFromForm()) {
           this.showToast('Conexión validada y configuración guardada');
           setTimeout(() => {
             this.closeAISettingsModal();

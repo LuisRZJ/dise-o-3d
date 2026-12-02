@@ -33,6 +33,14 @@ export const DEFAULT_AI_CONFIG = {
 
 const STORAGE_KEY = 'voxel_studio_ai_config_v1';
 
+export function openRouterChatModelError(model) {
+  if (!model) return 'Escribe el identificador de un modelo del catálogo de OpenRouter.';
+  if (/:batch$/i.test(model)) {
+    return `La variante :batch es asíncrona. Para este chat usa ${model.slice(0, -6)}.`;
+  }
+  return '';
+}
+
 export class AIProviderService {
   constructor(onRateLimitWait = null) {
     this.config = this.loadConfig();
@@ -131,11 +139,16 @@ export class AIProviderService {
   }
 
   async validateConnection({provider,model}) {
+    const modelError = provider === 'openrouter' && openRouterChatModelError(model);
+    if (modelError) return { ok: false, error: modelError };
     const start = performance.now();
     const payload = provider === 'google' ? { contents:[{role:'user',parts:[{text:'Responde OK.'}]}] }
-      : { messages:[{role:'user',content:'Responde OK.'}] };
+      : { messages:[{role:'user',content:'Responde OK.'}], max_tokens:64 };
     const res = await this.request(provider,model,payload);
-    if (!res.ok) return {ok:false,error:(await res.json()).error};
+    if (!res.ok) {
+      const error = await res.json().catch(() => null);
+      return {ok:false,error:error?.error || `La comprobación devolvió HTTP ${res.status}.`};
+    }
     return {ok:true,model,latencyMs:Math.round(performance.now()-start)};
   }
 
