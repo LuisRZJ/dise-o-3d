@@ -60,11 +60,13 @@ test("Acceso, respaldo, restauración y límites con servicios externos simulado
           commit: { sha: "commit" },
         });
       }
-      return Response.json({
-        sha: "old",
-        size: 600,
-        content: Buffer.from(JSON.stringify(stored)).toString("base64"),
-      });
+      if (new URL(url).pathname.endsWith("/git/blobs/old")) {
+        return Response.json({
+          content: Buffer.from(JSON.stringify(stored)).toString("base64"),
+        });
+      }
+      assert.equal(options.headers.Accept, "application/vnd.github.object+json");
+      return Response.json({ sha: "old", size: 2400000, content: "" });
     }
     const request = JSON.parse(options.body);
     if (new URL(url).hostname === "openrouter.ai") {

@@ -20,7 +20,9 @@ async function github(path, method = "GET", data) {
     signal: AbortSignal.timeout(20000),
     headers: {
       Authorization: "Bearer " + process.env.GITHUB_PAT,
-      Accept: "application/vnd.github+json",
+      Accept: method === "GET" && path.startsWith("contents/")
+        ? "application/vnd.github.object+json"
+        : "application/vnd.github+json",
       "Content-Type": "application/json",
       "User-Agent": "VOXEL-Studio",
     },
