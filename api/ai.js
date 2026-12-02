@@ -8,7 +8,8 @@ const {
   handleError,
 } = require("../lib/security");
 
-const { GEMINI_MODELS, isOpenRouterModel } = require("../js/ai/ModelCatalog.mjs");
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const OPENROUTER_MODEL = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*(?::[a-z0-9][a-z0-9_.-]*)?$/i;
 module.exports = async function ai(req, res) {
   try {
     if (req.method !== "POST") fail(405, "Método no permitido.");
@@ -18,7 +19,8 @@ module.exports = async function ai(req, res) {
     const google = provider === "google";
     if (google && !GEMINI_MODELS.includes(model))
       fail(400, "Elige un modelo Gemini disponible en Ajustes de IA.");
-    if (!google && (provider !== "openrouter" || !isOpenRouterModel(model)))
+    if (!google && (provider !== "openrouter" || typeof model !== "string" ||
+      model.length > 200 || !OPENROUTER_MODEL.test(model)))
       fail(400, "Usa un identificador de OpenRouter con el formato autor/modelo.");
     const key = google
       ? process.env.GEMINI_API_KEY
